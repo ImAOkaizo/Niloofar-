@@ -5,3 +5,6 @@
 - **Workspace source exports in M1:** `@niloofar/core` exposes `./src/index.ts` directly in `exports` so `tsc --noEmit`, `eslint`, and `vitest` work across workspace packages without requiring a pre-build step.
 - **TypeScript `^5.9.3`:** Pinned TypeScript 5.9 instead of 7.0 preview because `typescript-eslint@8.x` supports `>=4.8.4 <6.1.0`.
 - **Keep AI Studio root template intact:** Kept `src/`, `index.html`, `vite.config.ts`, and existing root dependencies untouched while adding pnpm workspace configs and scripts so the workspace builds cleanly in both environments.
+- **Unquoted 3-token dates for `-date`/`-d`:** `parseFlags` joins up to 3 consecutive unquoted numeric tokens after `-date`/`-d` so `/set rem -date 1405 09 24` works verbatim alongside quoted or slash/dash dates without relaxing single-value semantics for other flags.
+- **Timezone conversion with `Intl.DateTimeFormat`:** Used two-pass `Intl.DateTimeFormat` (`hourCycle: "h23"`) offset refinement for local↔UTC conversion so `core` stays free of extra timezone dependencies and handles historical DST transitions cleanly.
+- **Command surface filtering in registry:** `CommandDefinition.surfaces` separates `cli` vs `telegram` visibility (e.g. `/start` is Telegram-only) while sharing one registry for parser, `/help`, and Telegram menu generation.
