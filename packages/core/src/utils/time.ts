@@ -272,6 +272,22 @@ export function utcIsoToLocalDateTime(
   };
 }
 
+const ISO_UTC_OR_OFFSET_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Validate an ISO-8601 timestamp string, normalize it to UTC ISO, and reject past moments. */
+export function validateDueAtIso(dueAt: string, now: Date): Result<string> {
+  const trimmed = dueAt.trim();
+  const ms = Date.parse(trimmed);
+  if (!ISO_UTC_OR_OFFSET_RE.test(trimmed) || !Number.isFinite(ms)) {
+    return err("err.invalid_date", { format: "ISO-8601" });
+  }
+  if (ms <= now.getTime()) {
+    return err("err.past");
+  }
+  return ok(new Date(ms).toISOString());
+}
+
 /** Parse date + time strings, convert to UTC ISO in `tz`, and reject past moments. */
 export function resolveDueAt(
   dateRaw: string,
@@ -296,11 +312,7 @@ export function resolveDueAt(
     return utcResult;
   }
 
-  if (new Date(utcResult.data).getTime() <= options.now.getTime()) {
-    return err("err.past");
-  }
-
-  return utcResult;
+  return validateDueAtIso(utcResult.data, options.now);
 }
 
 /** Validate a reminder name (trimmed, 1–100 chars). */
