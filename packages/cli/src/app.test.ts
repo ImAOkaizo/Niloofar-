@@ -134,12 +134,14 @@ describe("CliApp", () => {
 
     const savedConfig = await configStore.load();
     expect(savedConfig.langCli).toBe("fgl");
+    expect(firstRun.io.lines.filter((line) => line.includes("Salam! Man Niloofar hastam."))).toHaveLength(1);
 
     const secondRun = createHarness(["/list rem", "/exit"], { storage, configStore, clock });
     await secondRun.app.run();
     const secondOut = secondRun.io.output();
     expect(secondOut).not.toContain("Choose language");
-    expect(secondOut).not.toContain("Salam! Man Niloofar hastam.");
+    expect(secondOut).toContain("Salam! Man Niloofar hastam.");
+    expect(secondOut).toContain("Baraye didan-e dastoor-ha /help bezan.");
     expect(secondOut).toContain("Hich yaadavar-e baz-i nist.");
   });
 

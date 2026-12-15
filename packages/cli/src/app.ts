@@ -130,6 +130,8 @@ export class CliApp {
       if (stored !== config.langCli) {
         await this.storage.setSetting("lang.cli", config.langCli);
       }
+      this.io.print(`  ${t(this.locale, "cli.welcome")}`);
+      this.io.print(`  ${t(this.locale, "cli.help_hint")}`);
       return true;
     }
 
