@@ -1,5 +1,4 @@
 import { err, ok, type Result } from "../types.js";
-import { normalizeDigits } from "../utils/digits.js";
 
 /** Single lexical token produced from raw user input. */
 export interface Token {
@@ -7,9 +6,9 @@ export interface Token {
   quoted: boolean;
 }
 
-/** Tokenize command input by whitespace while preserving double-quoted phrases and normalizing digits. */
+/** Tokenize command input by whitespace while preserving double-quoted phrases as typed. */
 export function tokenize(rawInput: string): Result<Token[]> {
-  const input = normalizeDigits(rawInput);
+  const input = rawInput;
   const tokens: Token[] = [];
   let i = 0;
 

@@ -315,9 +315,9 @@ export function resolveDueAt(
   return validateDueAtIso(utcResult.data, options.now);
 }
 
-/** Validate a reminder name (trimmed, 1–100 chars). */
+/** Validate a reminder name (trimmed, 1–100 chars; keeps digits as typed). */
 export function validateName(raw: string): Result<string> {
-  const trimmed = normalizeDigits(raw).trim();
+  const trimmed = raw.trim();
   if (trimmed.length < 1 || trimmed.length > 100) {
     return err("err.invalid_name");
   }

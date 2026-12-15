@@ -7,6 +7,7 @@ import {
   type ItemTypeRegistry,
 } from "../commands/registry.js";
 import { err, ok, type Result } from "../types.js";
+import { normalizeDigits } from "../utils/digits.js";
 import { validateReminderId } from "../utils/time.js";
 import { tokenize, type Token } from "./tokenizer.js";
 
@@ -20,6 +21,7 @@ export type DeleteTarget = { mode: "prompt" } | { mode: "all" } | { mode: "one";
 export type ParsedCommand =
   | { kind: "help" }
   | { kind: "start" }
+  | { kind: "exit" }
   | { kind: "setting"; mode: "menu" }
   | { kind: "setting"; mode: "set"; key: string; value: string }
   | { kind: "set"; itemType: string; flags: ParsedFlags }
@@ -84,15 +86,17 @@ function parseFlags(
     }
 
     // Allow unquoted `YYYY MM DD` after `-date`/`-d` (e.g. `-date 1405 09 24`).
-    if (resolved.def.multiTokenDate && !valueToken.quoted && /^\d{2,4}$/.test(valueToken.value)) {
-      const parts = [valueToken.value];
+    const normalizedVal = normalizeDigits(valueToken.value);
+    if (resolved.def.multiTokenDate && !valueToken.quoted && /^\d{2,4}$/.test(normalizedVal)) {
+      const parts = [normalizedVal];
       let offset = 2;
       while (parts.length < 3) {
         const nextPart = tokens[i + offset];
-        if (nextPart === undefined || nextPart.quoted || !/^\d{1,2}$/.test(nextPart.value)) {
+        const normalizedNext = nextPart === undefined ? "" : normalizeDigits(nextPart.value);
+        if (nextPart === undefined || nextPart.quoted || !/^\d{1,2}$/.test(normalizedNext)) {
           break;
         }
-        parts.push(nextPart.value);
+        parts.push(normalizedNext);
         offset++;
       }
       flags[resolved.def.key] = parts.join(" ");
@@ -100,7 +104,8 @@ function parseFlags(
       continue;
     }
 
-    flags[resolved.def.key] = valueToken.value;
+    // Preserve exact typed characters (including Persian digits) in reminder names.
+    flags[resolved.def.key] = resolved.def.key === "name" ? valueToken.value : normalizedVal;
     i += 2;
   }
 
@@ -116,9 +121,22 @@ function parseSettingCommand(tokens: readonly Token[]): Result<ParsedCommand> {
   if (keyToken === undefined) {
     return ok({ kind: "setting", mode: "menu" });
   }
+  const key = normalizeDigits(keyToken.value).toLowerCase();
   if (valueToken === undefined) {
-    return err("err.invalid_setting_value", { key: keyToken.value, value: "" });
+    return err("err.invalid_setting_value", { key, value: "" });
   }
+
+  if (key === "channels") {
+    if (tokens.length > 4) {
+      return err("err.unexpected_arg", { arg: tokens[4]?.value ?? "" });
+    }
+    const joined = tokens
+      .slice(2)
+      .map((t) => normalizeDigits(t.value))
+      .join(" ");
+    return ok({ kind: "setting", mode: "set", key, value: joined });
+  }
+
   if (tokens.length > 3) {
     const extra = tokens[3];
     return err("err.unexpected_arg", { arg: extra?.value ?? "" });
@@ -126,8 +144,8 @@ function parseSettingCommand(tokens: readonly Token[]): Result<ParsedCommand> {
   return ok({
     kind: "setting",
     mode: "set",
-    key: keyToken.value.toLowerCase(),
-    value: valueToken.value,
+    key,
+    value: normalizeDigits(valueToken.value),
   });
 }
 
@@ -232,18 +250,11 @@ export function parseCommand(
     return err("err.unknown_command", { command: first.value });
   }
 
-  if (cmdName === "help") {
+  if (cmdName === "help" || cmdName === "start" || cmdName === "exit") {
     if (tokens.length > 1) {
       return err("err.unexpected_arg", { arg: tokens[1]?.value ?? "" });
     }
-    return ok({ kind: "help" });
-  }
-
-  if (cmdName === "start") {
-    if (tokens.length > 1) {
-      return err("err.unexpected_arg", { arg: tokens[1]?.value ?? "" });
-    }
-    return ok({ kind: "start" });
+    return ok({ kind: cmdName });
   }
 
   if (cmdName === "setting") {

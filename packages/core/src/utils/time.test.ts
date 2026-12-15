@@ -170,6 +170,7 @@ describe("Jalali <-> UTC conversion", () => {
 describe("field validators & display formatting", () => {
   it("validates reminder name, pre minutes, and IDs", () => {
     expect(validateName("  azmon fizik  ")).toEqual({ ok: true, data: "azmon fizik" });
+    expect(validateName("  آزمون فصل ۱  ")).toEqual({ ok: true, data: "آزمون فصل ۱" });
     expect(validateName("   ")).toEqual({ ok: false, code: "err.invalid_name" });
     expect(validateName("a".repeat(101))).toEqual({ ok: false, code: "err.invalid_name" });
 

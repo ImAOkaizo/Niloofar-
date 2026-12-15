@@ -7,8 +7,10 @@
     "@niloofar/core": "workspace:*"
   },
   "scripts": {
+    "dev": "tsx src/main.ts",
+    "start": "node dist/main.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   }
 }

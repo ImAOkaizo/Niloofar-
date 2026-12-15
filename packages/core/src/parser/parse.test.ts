@@ -8,7 +8,7 @@ import { parseCommand } from "./parse.js";
 import { tokenize } from "./tokenizer.js";
 
 describe("tokenizer", () => {
-  it("splits by whitespace, groups double quotes, and normalizes digits", () => {
+  it("splits by whitespace, groups double quotes, and preserves typed characters", () => {
     const res = tokenize('/set rem -date ۱۴۰۵ ۰۹ ۲۴ -name "azmon fizik ۱"');
     expect(res).toEqual({
       ok: true,
@@ -16,11 +16,11 @@ describe("tokenizer", () => {
         { value: "/set", quoted: false },
         { value: "rem", quoted: false },
         { value: "-date", quoted: false },
-        { value: "1405", quoted: false },
-        { value: "09", quoted: false },
-        { value: "24", quoted: false },
+        { value: "۱۴۰۵", quoted: false },
+        { value: "۰۹", quoted: false },
+        { value: "۲۴", quoted: false },
         { value: "-name", quoted: false },
-        { value: "azmon fizik 1", quoted: true },
+        { value: "azmon fizik ۱", quoted: true },
       ],
     });
   });
@@ -63,8 +63,8 @@ describe("parseCommand", () => {
     });
   });
 
-  it("parses short flags, Persian digits, and guided-mode /set rem", () => {
-    expect(parseCommand('/set rem -d ۰۵/۰۹/۲۴ -t ۸:۰۵ -n "آزمون" -pre ۱۵')).toEqual({
+  it("normalizes date/time/pre/id digits while preserving Persian digits in reminder names", () => {
+    expect(parseCommand('/set rem -d ۰۵/۰۹/۲۴ -t ۸:۰۵ -n "آزمون ۱" -pre ۱۵')).toEqual({
       ok: true,
       data: {
         kind: "set",
@@ -72,8 +72,20 @@ describe("parseCommand", () => {
         flags: {
           date: "05/09/24",
           time: "8:05",
-          name: "آزمون",
+          name: "آزمون ۱",
           pre: "15",
+        },
+      },
+    });
+
+    expect(parseCommand('/set rem -date ۱۴۰۵ ۰۹ ۲۴ -n "فصل ۲"')).toEqual({
+      ok: true,
+      data: {
+        kind: "set",
+        itemType: "rem",
+        flags: {
+          date: "1405 09 24",
+          name: "فصل ۲",
         },
       },
     });
@@ -123,9 +135,10 @@ describe("parseCommand", () => {
     });
   });
 
-  it("parses standalone /help, /start, and /setting commands", () => {
+  it("parses standalone /help, /start, /exit, and /setting commands", () => {
     expect(parseCommand("/help")).toEqual({ ok: true, data: { kind: "help" } });
     expect(parseCommand("/start")).toEqual({ ok: true, data: { kind: "start" } });
+    expect(parseCommand("/exit")).toEqual({ ok: true, data: { kind: "exit" } });
     expect(parseCommand("/setting")).toEqual({
       ok: true,
       data: { kind: "setting", mode: "menu" },
@@ -133,6 +146,10 @@ describe("parseCommand", () => {
     expect(parseCommand("/setting pre ۱۵")).toEqual({
       ok: true,
       data: { kind: "setting", mode: "set", key: "pre", value: "15" },
+    });
+    expect(parseCommand("/setting channels telegram windows")).toEqual({
+      ok: true,
+      data: { kind: "setting", mode: "set", key: "channels", value: "telegram windows" },
     });
   });
 
@@ -197,14 +214,20 @@ describe("parseCommand", () => {
 });
 
 describe("command registry & auto-generated /help", () => {
-  it("derives surface-specific /help entries from the command registry", () => {
+  it("derives surface-specific /help entries with descriptions separate from usage", () => {
     const registry = createDefaultCommandRegistry();
     const cliHelp = getHelpEntries(registry, "cli", "fgl");
     const tgHelp = getHelpEntries(registry, "telegram", "fa");
 
     expect(cliHelp.some((entry) => entry.name === "start")).toBe(false);
+    expect(cliHelp.some((entry) => entry.name === "exit")).toBe(true);
     expect(tgHelp.some((entry) => entry.name === "start")).toBe(true);
-    expect(cliHelp.find((entry) => entry.name === "set")?.description).toContain("yaadavar");
-    expect(tgHelp.find((entry) => entry.name === "set")?.description).toContain("یادآور");
+    expect(tgHelp.some((entry) => entry.name === "exit")).toBe(false);
+
+    const cliSet = cliHelp.find((entry) => entry.name === "set");
+    const tgSet = tgHelp.find((entry) => entry.name === "set");
+    expect(cliSet?.description).toBe("Sakht-e yaadavar");
+    expect(cliSet?.description.startsWith("/set")).toBe(false);
+    expect(tgSet?.description).toBe("ساخت یادآور");
   });
 });

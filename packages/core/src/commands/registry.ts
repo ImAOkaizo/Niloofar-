@@ -146,6 +146,13 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     descriptionKey: "help.cmd.start",
     surfaces: ["telegram"],
   },
+  {
+    name: "exit",
+    kind: "standalone",
+    usage: "/exit",
+    descriptionKey: "cli.help.cmd.exit",
+    surfaces: ["cli"],
+  },
 ];
 
 /** Create a CommandRegistry populated with all built-in M1 commands. */
