@@ -25,6 +25,8 @@
   "err.not_found": "Reminder #{id} not found.",
   "err.invalid_setting_key": "Unknown setting: {key}",
   "err.invalid_setting_value": "Invalid value for {key}: {value}",
+  "err.unauthorized": "Unauthorized. Check your API token.",
+  "err.network": "Could not reach the server. Check your connection and API URL.",
   "err.unexpected": "Something went wrong. Please try again.",
 
   "rem.created": "Reminder created:",
@@ -94,6 +96,14 @@
   "cli.list_header_date": "Date",
   "cli.list_header_time": "Time",
   "cli.goodbye": "Goodbye!",
+  "cli.remote_not_configured": "Remote API is not configured. Run config set api-url <url> and config set api-token <token> (or pass --local for local dev mode).",
+  "cli.config_saved": "Saved {key} to CLI config.",
+  "cli.config_invalid_url": "Invalid API URL. Expected an http:// or https:// URL.",
+  "cli.config_invalid_token": "API token cannot be empty.",
+  "cli.config_usage": "Usage: config show | config set api-url <url> | config set api-token <token>",
+  "cli.config_not_set": "(not set)",
+  "cli.config_token_set": "(set, hidden)",
+  "cli.config_summary": "API URL: {url} | API token: {token}",
 
   "tg.welcome": "Hello! I am Niloofar. Choose an action or type a command.",
   "tg.choose_type": "What would you like to create?",

@@ -25,6 +25,8 @@
   "err.not_found": "یادآور #{id} پیدا نشد.",
   "err.invalid_setting_key": "تنظیم ناشناخته: {key}",
   "err.invalid_setting_value": "مقدار نامعتبر برای {key}: {value}",
+  "err.unauthorized": "دسترسی غیرمجاز. توکن API را بررسی کنید.",
+  "err.network": "ارتباط با سرور برقرار نشد. اتصال و آدرس API را بررسی کنید.",
   "err.unexpected": "مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
 
   "rem.created": "یادآور ساخته شد:",

@@ -10,3 +10,5 @@ coverage/
 *.db
 .env*
 !.env.example
+.dev.vars
+.wrangler/

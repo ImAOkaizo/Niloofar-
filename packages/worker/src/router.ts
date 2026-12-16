@@ -1,0 +1,312 @@
+import {
+  err,
+  isValidTimeZone,
+  LocalReminderService,
+  normalizeDigits,
+  ok,
+  validatePreMinutes,
+  validateReminderId,
+  type Clock,
+  type CreateReminderInput,
+  type ErrorCode,
+  type MessageParams,
+  type NotificationChannel,
+  type Result,
+  type SettingKey,
+  type UpdateReminderPatch,
+} from "@niloofar/core";
+import { authorizeBearerRequest } from "./auth.js";
+import type { WorkerEnv } from "./d1Types.js";
+import { D1Storage } from "./storage/d1.js";
+
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+};
+
+const VALID_SETTING_KEYS: ReadonlySet<SettingKey> = new Set<SettingKey>([
+  "lang.cli",
+  "lang.tg",
+  "pre",
+  "calendar",
+  "tz",
+  "channels",
+]);
+
+function jsonResponse<T>(payload: Result<T>, status: number): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: JSON_HEADERS,
+  });
+}
+
+function errorResponse(code: ErrorCode, status: number, params?: MessageParams): Response {
+  return jsonResponse(err(code, params), status);
+}
+
+function parseSettingKey(raw: string): SettingKey | null {
+  return VALID_SETTING_KEYS.has(raw as SettingKey) ? (raw as SettingKey) : null;
+}
+
+function normalizeChannelsSetting(raw: string): string | null {
+  const normalized = normalizeDigits(raw).trim().toLowerCase();
+  if (normalized.length === 0) {
+    return null;
+  }
+  if (normalized === "none") {
+    return "none";
+  }
+  if (normalized === "both") {
+    return "telegram,windows";
+  }
+  const parts = normalized.split(/[\s,+]+/).filter((part) => part.length > 0);
+  if (parts.length === 0 || parts.length > 2) {
+    return null;
+  }
+  const chosen = new Set<NotificationChannel>();
+  for (const part of parts) {
+    if (part === "telegram" || part === "windows") {
+      chosen.add(part);
+    } else {
+      return null;
+    }
+  }
+  const ordered: NotificationChannel[] = [];
+  if (chosen.has("telegram")) {
+    ordered.push("telegram");
+  }
+  if (chosen.has("windows")) {
+    ordered.push("windows");
+  }
+  return ordered.join(",");
+}
+
+function validateAndNormalizeSetting(key: SettingKey, rawValue: string): Result<string> {
+  const value = rawValue.trim();
+  switch (key) {
+    case "lang.cli":
+      if (value === "en" || value === "fgl") {
+        return ok(value);
+      }
+      return err("err.invalid_setting_value", { key, value: rawValue });
+    case "lang.tg":
+      if (value === "fa" || value === "en") {
+        return ok(value);
+      }
+      return err("err.invalid_setting_value", { key, value: rawValue });
+    case "pre": {
+      const preRes = validatePreMinutes(value);
+      return preRes.ok ? ok(String(preRes.data)) : preRes;
+    }
+    case "calendar":
+      if (value === "jalali" || value === "gregorian") {
+        return ok(value);
+      }
+      return err("err.invalid_setting_value", { key, value: rawValue });
+    case "tz":
+      if (isValidTimeZone(value)) {
+        return ok(value);
+      }
+      return err("err.invalid_setting_value", { key, value: rawValue });
+    case "channels": {
+      const normalized = normalizeChannelsSetting(value);
+      if (normalized !== null) {
+        return ok(normalized);
+      }
+      return err("err.invalid_setting_value", { key, value: rawValue });
+    }
+  }
+}
+
+async function parseJsonBody(
+  request: Request,
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; response: Response }> {
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return { ok: false, response: errorResponse("err.unexpected", 400) };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, response: errorResponse("err.unexpected", 400) };
+  }
+  return { ok: true, body: raw as Record<string, unknown> };
+}
+
+function parseCreateReminderBody(body: Record<string, unknown>): Result<CreateReminderInput> {
+  if (typeof body.name !== "string") {
+    return err("err.invalid_name");
+  }
+  if (typeof body.dueAt !== "string") {
+    return err("err.invalid_date", { format: "ISO-8601" });
+  }
+  if (
+    body.leadMin !== undefined &&
+    body.leadMin !== null &&
+    typeof body.leadMin !== "number"
+  ) {
+    return err("err.invalid_pre");
+  }
+  return ok({
+    name: body.name,
+    dueAt: body.dueAt,
+    ...(body.leadMin !== undefined ? { leadMin: body.leadMin } : {}),
+  });
+}
+
+function parsePatchReminderBody(body: Record<string, unknown>): Result<UpdateReminderPatch> {
+  const patch: UpdateReminderPatch = {};
+  if (Object.hasOwn(body, "name") && body.name !== undefined) {
+    if (typeof body.name !== "string") {
+      return err("err.invalid_name");
+    }
+    patch.name = body.name;
+  }
+  if (Object.hasOwn(body, "dueAt") && body.dueAt !== undefined) {
+    if (typeof body.dueAt !== "string") {
+      return err("err.invalid_date", { format: "ISO-8601" });
+    }
+    patch.dueAt = body.dueAt;
+  }
+  if (Object.hasOwn(body, "leadMin") && body.leadMin !== undefined) {
+    if (body.leadMin !== null && typeof body.leadMin !== "number") {
+      return err("err.invalid_pre");
+    }
+    patch.leadMin = body.leadMin;
+  }
+  return ok(patch);
+}
+
+function statusForServiceError(code: ErrorCode): number {
+  return code === "err.not_found" ? 404 : 400;
+}
+
+const defaultClock: Clock = {
+  now: () => new Date(),
+};
+
+/** Route and handle authenticated REST API requests for reminders and settings. */
+export async function handleWorkerRequest(
+  request: Request,
+  env: WorkerEnv,
+  clock: Clock = defaultClock,
+): Promise<Response> {
+  // Always enforce Bearer auth before instantiating storage or touching D1.
+  const auth = await authorizeBearerRequest(request, env.API_TOKEN);
+  if (!auth.ok) {
+    return errorResponse(auth.code, auth.status);
+  }
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  const storage = new D1Storage(env.DB);
+  const service = new LocalReminderService(storage, clock);
+
+  if (path === "/api/reminders") {
+    if (method === "GET") {
+      const res = await service.list();
+      return jsonResponse(res, res.ok ? 200 : 500);
+    }
+    if (method === "POST") {
+      const parsedBody = await parseJsonBody(request);
+      if (!parsedBody.ok) {
+        return parsedBody.response;
+      }
+      const inputRes = parseCreateReminderBody(parsedBody.body);
+      if (!inputRes.ok) {
+        return jsonResponse(inputRes, 400);
+      }
+      const created = await service.create(inputRes.data);
+      return jsonResponse(created, created.ok ? 201 : statusForServiceError(created.code));
+    }
+    if (method === "DELETE") {
+      const deleted = await service.deleteAll();
+      return jsonResponse(deleted, deleted.ok ? 200 : 500);
+    }
+    return errorResponse("err.unexpected", 405);
+  }
+
+  const reminderPrefix = "/api/reminders/";
+  if (path.startsWith(reminderPrefix)) {
+    const rawId = decodeURIComponent(path.slice(reminderPrefix.length));
+    if (rawId.includes("/")) {
+      return errorResponse("err.not_found", 404, { id: path });
+    }
+    const idRes = validateReminderId(rawId);
+    if (!idRes.ok) {
+      return jsonResponse(idRes, 400);
+    }
+    const id = idRes.data;
+
+    if (method === "GET") {
+      const res = await service.get(id);
+      return jsonResponse(res, res.ok ? 200 : statusForServiceError(res.code));
+    }
+    if (method === "PATCH") {
+      const parsedBody = await parseJsonBody(request);
+      if (!parsedBody.ok) {
+        return parsedBody.response;
+      }
+      const patchRes = parsePatchReminderBody(parsedBody.body);
+      if (!patchRes.ok) {
+        return jsonResponse(patchRes, 400);
+      }
+      const updated = await service.update(id, patchRes.data);
+      return jsonResponse(updated, updated.ok ? 200 : statusForServiceError(updated.code));
+    }
+    if (method === "DELETE") {
+      const deleted = await service.delete(id);
+      if (!deleted.ok) {
+        return jsonResponse(deleted, statusForServiceError(deleted.code));
+      }
+      return jsonResponse(ok(null), 200);
+    }
+    return errorResponse("err.unexpected", 405);
+  }
+
+  if (path === "/api/settings") {
+    if (method === "GET") {
+      const all = await storage.getAllSettings();
+      return jsonResponse(ok(all), 200);
+    }
+    return errorResponse("err.unexpected", 405);
+  }
+
+  const settingsPrefix = "/api/settings/";
+  if (path.startsWith(settingsPrefix)) {
+    const rawKey = decodeURIComponent(path.slice(settingsPrefix.length));
+    if (rawKey.includes("/")) {
+      return errorResponse("err.not_found", 404, { id: path });
+    }
+    const key = parseSettingKey(rawKey);
+    if (key === null) {
+      return errorResponse("err.invalid_setting_key", 400, { key: rawKey });
+    }
+    if (method === "GET") {
+      const value = await storage.getSetting(key);
+      return jsonResponse(ok(value), 200);
+    }
+    if (method === "PUT") {
+      const parsedBody = await parseJsonBody(request);
+      if (!parsedBody.ok) {
+        return parsedBody.response;
+      }
+      if (typeof parsedBody.body.value !== "string") {
+        return errorResponse("err.invalid_setting_value", 400, {
+          key,
+          value: String(parsedBody.body.value),
+        });
+      }
+      const checked = validateAndNormalizeSetting(key, parsedBody.body.value);
+      if (!checked.ok) {
+        return jsonResponse(checked, 400);
+      }
+      await storage.setSetting(key, checked.data);
+      return jsonResponse(ok({ key, value: checked.data }), 200);
+    }
+    return errorResponse("err.unexpected", 405);
+  }
+
+  return errorResponse("err.not_found", 404, { id: path });
+}

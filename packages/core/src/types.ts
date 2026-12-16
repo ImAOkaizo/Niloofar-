@@ -90,6 +90,8 @@ export type ErrorCode =
   | "err.not_found"
   | "err.invalid_setting_key"
   | "err.invalid_setting_value"
+  | "err.unauthorized"
+  | "err.network"
   | "err.unexpected";
 
 /** Interpolation parameters for localized messages and errors. */

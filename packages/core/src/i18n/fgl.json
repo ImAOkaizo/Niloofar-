@@ -25,6 +25,8 @@
   "err.not_found": "Yaadavar #{id} peyda nashod.",
   "err.invalid_setting_key": "Tanzim-e nashenas: {key}",
   "err.invalid_setting_value": "Meghdar-e na-mo'tabar baraye {key}: {value}",
+  "err.unauthorized": "Dastresi gheyr-e mojaz. API token ra check kon.",
+  "err.network": "Ertebat ba server bargharar nashod. Internet va API URL ra check kon.",
   "err.unexpected": "Ye moshkeli pish oomad. Dobare emtehan kon.",
 
   "rem.created": "Yaadavar sakhte shod:",
@@ -93,5 +95,13 @@
   "cli.list_header_name": "Esm",
   "cli.list_header_date": "Tarikh",
   "cli.list_header_time": "Saat",
-  "cli.goodbye": "Khodahafez!"
+  "cli.goodbye": "Khodahafez!",
+  "cli.remote_not_configured": "Server-e remote tanzim nashode. Dastoor-e config set api-url <url> va config set api-token <token> ra bezan (ya baraye halat-e mahali --local bezan).",
+  "cli.config_saved": "{key} dar tanzimat-e CLI zakhire shod.",
+  "cli.config_invalid_url": "API URL na-mo'tabar ast. Bayad ba http:// ya https:// shoroo she.",
+  "cli.config_invalid_token": "API token nemitoone khali bashe.",
+  "cli.config_usage": "Ravesh-e estefade: config show | config set api-url <url> | config set api-token <token>",
+  "cli.config_not_set": "(tanzim nashode)",
+  "cli.config_token_set": "(tanzim shode, makhfi)",
+  "cli.config_summary": "API URL: {url} | API token: {token}"
 }

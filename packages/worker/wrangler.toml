@@ -1,0 +1,12 @@
+name = "niloofar-worker"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "niloofar-db"
+database_id = "d9de0b20-5bd1-4ff4-8a00-05c1e8a68f86"
+
+# Cron trigger (every minute) is enabled in Milestone 7 when notification sending is implemented:
+# [triggers]
+# crons = ["* * * * *"]

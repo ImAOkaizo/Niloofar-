@@ -6,6 +6,14 @@ import type { CliLocale } from "@niloofar/core";
 /** Persisted per-user CLI configuration stored outside the repository. */
 export interface CliConfig {
   langCli?: CliLocale;
+  apiUrl?: string;
+  apiToken?: string;
+}
+
+/** Resolved remote connection parameters for the CLI client. */
+export interface RemoteConnectionConfig {
+  apiUrl?: string;
+  apiToken?: string;
 }
 
 /** Storage abstraction for local CLI configuration. */
@@ -27,6 +35,47 @@ function isCliLocale(value: unknown): value is CliLocale {
   return value === "en" || value === "fgl";
 }
 
+/** Validate and normalize an HTTP/HTTPS Worker base URL (stripping trailing slashes). */
+export function normalizeApiUrl(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (trimmed.length === 0) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolve remote API URL and Bearer token from env overrides or saved config. */
+export function resolveRemoteConnection(
+  config: CliConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): RemoteConnectionConfig {
+  const rawUrl = env.NILOOFAR_API_URL ?? config.apiUrl;
+  const rawToken = env.NILOOFAR_API_TOKEN ?? config.apiToken;
+
+  const result: RemoteConnectionConfig = {};
+  if (rawUrl !== undefined) {
+    const normalizedUrl = normalizeApiUrl(rawUrl);
+    if (normalizedUrl !== null) {
+      result.apiUrl = normalizedUrl;
+    }
+  }
+  if (rawToken !== undefined) {
+    const trimmedToken = rawToken.trim();
+    if (trimmedToken.length > 0) {
+      result.apiToken = trimmedToken;
+    }
+  }
+  return result;
+}
+
 function parseConfigJson(raw: string): CliConfig {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -34,10 +83,20 @@ function parseConfigJson(raw: string): CliConfig {
       return {};
     }
     const candidate = parsed as Record<string, unknown>;
+    const config: CliConfig = {};
     if (isCliLocale(candidate.langCli)) {
-      return { langCli: candidate.langCli };
+      config.langCli = candidate.langCli;
     }
-    return {};
+    if (typeof candidate.apiUrl === "string") {
+      const normalized = normalizeApiUrl(candidate.apiUrl);
+      if (normalized !== null) {
+        config.apiUrl = normalized;
+      }
+    }
+    if (typeof candidate.apiToken === "string" && candidate.apiToken.trim().length > 0) {
+      config.apiToken = candidate.apiToken.trim();
+    }
+    return config;
   } catch {
     return {};
   }
@@ -61,13 +120,13 @@ export class FileConfigStore implements ConfigStore {
     }
   }
 
-  /** Persist CLI configuration atomically to disk. */
+  /** Persist CLI configuration atomically to disk with owner-only file permissions. */
   async save(config: CliConfig): Promise<void> {
     const dir = path.dirname(this.filePath);
     await mkdir(dir, { recursive: true });
     const tempPath = `${this.filePath}.tmp`;
     const payload = `${JSON.stringify(config, null, 2)}\n`;
-    await writeFile(tempPath, payload, "utf8");
+    await writeFile(tempPath, payload, { encoding: "utf8", mode: 0o600 });
     await rename(tempPath, this.filePath);
   }
 }
