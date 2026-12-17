@@ -145,7 +145,7 @@ class FakeD1Database implements D1DatabaseLike {
     throw new Error(`Unsupported first() SQL: ${normalized}`);
   }
 
-  private executeAll<T>(sql: string, _params: readonly unknown[]): D1ResultLike<T> {
+  private executeAll<T>(sql: string, params: readonly unknown[]): D1ResultLike<T> {
     const normalized = sql.replace(/\s+/g, " ").trim();
 
     if (
@@ -165,6 +165,21 @@ class FakeD1Database implements D1DatabaseLike {
       const results = [...this.settings.entries()].map(
         ([key, value]) => ({ key, value }) as unknown as T,
       );
+      return { results, success: true, meta: {} };
+    }
+
+    if (
+      normalized === "SELECT reminder_id, kind, channel, delivered_at FROM deliveries WHERE channel = ?"
+    ) {
+      const channel = String(params[0]);
+      const results = [...this.deliveries.values()]
+        .filter((row) => row.channel === channel)
+        .map((row) => ({ ...row }) as unknown as T);
+      return { results, success: true, meta: {} };
+    }
+
+    if (normalized === "SELECT reminder_id, kind, channel, delivered_at FROM deliveries") {
+      const results = [...this.deliveries.values()].map((row) => ({ ...row }) as unknown as T);
       return { results, success: true, meta: {} };
     }
 
@@ -1152,5 +1167,94 @@ describe("Cron Trigger, /api/due, and /api/ack", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("uses a constant number of D1 queries in cron and /api/due even with 100 past reminders", async () => {
+    const db = new FakeD1Database();
+    const storage = new D1Storage(db);
+    const createdIso = "2026-12-01T08:00:00.000Z";
+    const pastDueIso = "2026-12-05T10:00:00.000Z";
+    const nowIso = "2026-12-10T09:00:00.000Z";
+    const clock: Clock = { now: () => new Date(nowIso) };
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    // Seed 100 past reminders with pre + due deliveries already recorded on both channels.
+    for (let i = 0; i < 100; i += 1) {
+      const created = await storage.createReminder(
+        { name: `Past ${String(i + 1)}`, dueAt: pastDueIso, leadMin: 15 },
+        createdIso,
+      );
+      await storage.recordDelivery({
+        reminderId: created.id,
+        kind: "pre",
+        channel: "telegram",
+        deliveredAt: "2026-12-05T09:45:00.000Z",
+      });
+      await storage.recordDelivery({
+        reminderId: created.id,
+        kind: "due",
+        channel: "telegram",
+        deliveredAt: pastDueIso,
+      });
+      await storage.recordDelivery({
+        reminderId: created.id,
+        kind: "pre",
+        channel: "windows",
+        deliveredAt: "2026-12-05T09:45:00.000Z",
+      });
+      await storage.recordDelivery({
+        reminderId: created.id,
+        kind: "due",
+        channel: "windows",
+        deliveredAt: pastDueIso,
+      });
+    }
+
+    // 1) Cron with 100 past reminders -> constant 3 queries (settings, reminders, deliveries).
+    const api = new RecordingTelegramApi();
+    db.prepareCalls = 0;
+    const cronEmpty = await handleWorkerScheduled(env, clock, { api });
+    expect(cronEmpty).toEqual({ skipped: false, checked: 0, sent: 0, failed: 0 });
+    expect(db.prepareCalls).toBe(3);
+
+    // 2) /api/due with 100 delivered past reminders -> constant 3 queries.
+    db.prepareCalls = 0;
+    const dueDeliveredRes = await handleWorkerRequest(
+      makeRequest("/api/due?channel=windows", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(dueDeliveredRes.status).toBe(200);
+    expect(await dueDeliveredRes.json()).toEqual({ ok: true, data: [] });
+    expect(db.prepareCalls).toBe(3);
+
+    // 3) Add 1 newly due reminder alongside the 100 past reminders -> constant 3 queries on /api/due, 4 on cron.
+    await storage.createReminder(
+      { name: "Due now", dueAt: nowIso, leadMin: 0 },
+      "2026-12-10T08:00:00.000Z",
+    );
+
+    db.prepareCalls = 0;
+    const dueOneRes = await handleWorkerRequest(
+      makeRequest("/api/due?channel=windows", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(dueOneRes.status).toBe(200);
+    const dueOneJson = (await dueOneRes.json()) as Result<DueNotification[]>;
+    expect(dueOneJson.ok && dueOneJson.data.map((item) => item.name)).toEqual(["Due now"]);
+    expect(db.prepareCalls).toBe(3);
+
+    db.prepareCalls = 0;
+    const cronOne = await handleWorkerScheduled(env, clock, { api });
+    expect(cronOne).toEqual({ skipped: false, checked: 1, sent: 1, failed: 0 });
+    expect(db.prepareCalls).toBe(4);
+    expect(db.prepareCalls).toBeLessThan(50);
   });
 });

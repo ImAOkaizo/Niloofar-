@@ -225,6 +225,18 @@ export class DevFileStorage implements Storage {
     await this.flush();
   }
 
+  /** List recorded deliveries, optionally filtered by channel. */
+  async listDeliveries(channel?: NotificationChannel): Promise<DeliveryRecord[]> {
+    await this.ensureLoaded();
+    const items: DeliveryRecord[] = [];
+    for (const record of this.deliveries.values()) {
+      if (channel === undefined || record.channel === channel) {
+        items.push({ ...record });
+      }
+    }
+    return items;
+  }
+
   /** Check whether a notification delivery has been recorded. */
   async hasDelivery(
     reminderId: number,

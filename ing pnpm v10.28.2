@@ -1,0 +1,17 @@
+ .github/workflows/ci.yml                      |   3 [32m+[m
+ docs/decisions.md                             |   2 [32m+[m
+ package.json                                  |   2 [32m+[m[31m-[m
+ packages/cli/package.json                     |   4 [32m+[m[31m-[m
+ packages/cli/src/daemon/daemon.test.ts        |  13 [32m+++[m[31m-[m
+ packages/cli/src/daemon/scheduler.ts          |  33 [32m++++++[m[31m--[m
+ packages/cli/src/remote/client.ts             |   5 [32m++[m
+ packages/cli/src/storage/devFile.ts           |  12 [32m+++[m
+ packages/core/package.json                    |   6 [32m+[m[31m-[m
+ packages/core/src/ports.ts                    |   1 [32m+[m
+ packages/core/src/services/notifications.ts   |  56 [32m++++++++++[m[31m----[m
+ packages/core/src/storage/memory.ts           |  11 [32m+++[m
+ packages/worker/src/cron.ts                   |   4 [32m+[m[31m-[m
+ packages/worker/src/storage/d1.ts             |  28 [32m+++++++[m
+ packages/worker/src/telegram/telegram.test.ts |   1 [32m+[m
+ packages/worker/src/worker.test.ts            | 106 [32m+++++++++++++++++++++++++[m[31m-[m
+ 16 files changed, 257 insertions(+), 30 deletions(-)

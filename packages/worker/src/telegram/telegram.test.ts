@@ -282,6 +282,7 @@ describe("TelegramBotHandler", () => {
         return storage.getAllSettings();
       },
       recordDelivery: (record) => storage.recordDelivery(record),
+      listDeliveries: (channel) => storage.listDeliveries(channel),
       hasDelivery: (id, kind, channel) => storage.hasDelivery(id, kind, channel),
       clearDeliveriesForReminder: (id) => storage.clearDeliveriesForReminder(id),
       getSession: (chatId) => storage.getSession(chatId),

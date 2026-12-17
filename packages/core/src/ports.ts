@@ -33,6 +33,7 @@ export interface Storage {
   getAllSettings(): Promise<Partial<Record<SettingKey, string>>>;
 
   recordDelivery(record: DeliveryRecord): Promise<void>;
+  listDeliveries(channel?: NotificationChannel): Promise<DeliveryRecord[]>;
   hasDelivery(
     reminderId: number,
     kind: NotificationKind,

@@ -17,7 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm --filter @niloofar/core build && pnpm -r test"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

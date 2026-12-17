@@ -8,9 +8,9 @@
     "node-notifier": "^12.1.0"
   },
   "scripts": {
-    "dev": "tsx src/main.ts",
+    "dev": "tsx --conditions=development src/main.ts",
     "start": "node dist/main.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "pnpm --filter @niloofar/core build && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

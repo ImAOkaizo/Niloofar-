@@ -6,7 +6,9 @@ import type {
   DueNotification,
   Locale,
   NotificationChannel,
+  NotificationKind,
   Reminder,
+  SettingKey,
 } from "../types.js";
 import { normalizeDigits, toPersianDigits } from "../utils/digits.js";
 import { formatDisplayTime, utcIsoToLocalDateTime, validatePreMinutes } from "../utils/time.js";
@@ -86,15 +88,23 @@ function compareDueNotifications(a: DueNotification, b: DueNotification): number
   return a.kind === "pre" ? -1 : 1;
 }
 
-async function collectReminderDueMoments(
+function deliveryLookupKey(
+  reminderId: number,
+  kind: NotificationKind,
+  channel: NotificationChannel,
+): string {
+  return `${String(reminderId)}:${kind}:${channel}`;
+}
+
+function collectReminderDueMoments(
   reminder: Reminder,
   options: {
-    storage: Storage;
+    sentKeys: ReadonlySet<string>;
     channel: NotificationChannel;
     globalPre: number;
     nowMs: number;
   },
-): Promise<DueNotification[]> {
+): DueNotification[] {
   const dueAtMs = Date.parse(reminder.dueAt);
   const createdAtMs = Date.parse(reminder.createdAt);
   if (!Number.isFinite(dueAtMs)) {
@@ -109,10 +119,8 @@ async function collectReminderDueMoments(
     // Skip pre-reminder if its scheduled time was already in the past when created.
     const wasFutureOnCreate = !Number.isFinite(createdAtMs) || preAtMs > createdAtMs;
     if (wasFutureOnCreate && preAtMs <= options.nowMs) {
-      const alreadySentPre = await options.storage.hasDelivery(
-        reminder.id,
-        "pre",
-        options.channel,
+      const alreadySentPre = options.sentKeys.has(
+        deliveryLookupKey(reminder.id, "pre", options.channel),
       );
       if (!alreadySentPre) {
         results.push({
@@ -130,7 +138,9 @@ async function collectReminderDueMoments(
   }
 
   if (dueAtMs <= options.nowMs) {
-    const alreadySentDue = await options.storage.hasDelivery(reminder.id, "due", options.channel);
+    const alreadySentDue = options.sentKeys.has(
+      deliveryLookupKey(reminder.id, "due", options.channel),
+    );
     if (!alreadySentDue) {
       results.push({
         reminderId: reminder.id,
@@ -148,13 +158,19 @@ async function collectReminderDueMoments(
   return results;
 }
 
+/** Optional overrides for `findDueNotifications` (avoids duplicate settings reads). */
+export interface FindDueNotificationsOptions {
+  settings?: Partial<Record<SettingKey, string>>;
+}
+
 /** Find all undelivered pre and due notifications whose scheduled moment is <= now for `channel`. */
 export async function findDueNotifications(
   storage: Storage,
   clock: Clock,
   channel: NotificationChannel,
+  options: FindDueNotificationsOptions = {},
 ): Promise<DueNotification[]> {
-  const settings = await storage.getAllSettings();
+  const settings = options.settings ?? (await storage.getAllSettings());
   const channels = parseChannelsSetting(settings.channels);
   if (!channels.includes(channel)) {
     return [];
@@ -163,11 +179,19 @@ export async function findDueNotifications(
   const globalPre = resolveNotificationPre(settings.pre);
   const nowMs = clock.now().getTime();
   const reminders = await storage.listReminders();
+  if (reminders.length === 0) {
+    return [];
+  }
+
+  const deliveries = await storage.listDeliveries(channel);
+  const sentKeys = new Set<string>(
+    deliveries.map((record) => deliveryLookupKey(record.reminderId, record.kind, record.channel)),
+  );
 
   const due: DueNotification[] = [];
   for (const reminder of reminders) {
-    const items = await collectReminderDueMoments(reminder, {
-      storage,
+    const items = collectReminderDueMoments(reminder, {
+      sentKeys,
       channel,
       globalPre,
       nowMs,
@@ -185,19 +209,23 @@ export async function acknowledgeDeliveries(
   clock: Clock,
   items: readonly DeliveryAckItem[],
 ): Promise<number> {
+  if (items.length === 0) {
+    return 0;
+  }
+
   const nowIso = clock.now().toISOString();
+  const existingIds = new Set((await storage.listReminders()).map((reminder) => reminder.id));
   const seen = new Set<string>();
   let acknowledged = 0;
 
   for (const item of items) {
-    const key = `${String(item.reminderId)}:${item.kind}:${item.channel}`;
+    const key = deliveryLookupKey(item.reminderId, item.kind, item.channel);
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
 
-    const exists = await storage.getReminder(item.reminderId);
-    if (exists === null) {
+    if (!existingIds.has(item.reminderId)) {
       continue;
     }
 

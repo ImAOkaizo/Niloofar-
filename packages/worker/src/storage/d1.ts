@@ -29,6 +29,13 @@ interface DeliveryRow {
   reminder_id: number;
 }
 
+interface DeliveryFullRow {
+  reminder_id: number;
+  kind: string;
+  channel: string;
+  delivered_at: string;
+}
+
 interface SessionRow {
   chat_id: string;
   state: string;
@@ -194,6 +201,27 @@ export class D1Storage implements Storage {
       )
       .bind(record.reminderId, record.kind, record.channel, record.deliveredAt)
       .run();
+  }
+
+  /** List recorded deliveries (optionally filtered by channel) in a single query. */
+  async listDeliveries(channel?: NotificationChannel): Promise<DeliveryRecord[]> {
+    const res =
+      channel !== undefined
+        ? await this.db
+            .prepare(
+              "SELECT reminder_id, kind, channel, delivered_at FROM deliveries WHERE channel = ?",
+            )
+            .bind(channel)
+            .all<DeliveryFullRow>()
+        : await this.db
+            .prepare("SELECT reminder_id, kind, channel, delivered_at FROM deliveries")
+            .all<DeliveryFullRow>();
+    return res.results.map((row) => ({
+      reminderId: row.reminder_id,
+      kind: row.kind as NotificationKind,
+      channel: row.channel as NotificationChannel,
+      deliveredAt: row.delivered_at,
+    }));
   }
 
   /** Check whether a notification delivery has already been recorded. */

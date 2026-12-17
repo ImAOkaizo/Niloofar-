@@ -15,7 +15,12 @@ import { InMemoryConfigStore } from "../config.js";
 import { RemoteApiClient, type FetchLike } from "../remote/client.js";
 import type { ToastNotifier } from "./notifier.js";
 import { NotificationDaemon, type DaemonApiClient } from "./runner.js";
-import { buildDaemonTaskCommand, installDaemonTask, uninstallDaemonTask } from "./scheduler.js";
+import {
+  buildDaemonTaskCommand,
+  installDaemonTask,
+  resolveTsxImportUrl,
+  uninstallDaemonTask,
+} from "./scheduler.js";
 
 class MutableClock implements Clock {
   constructor(private currentMs: number) {}
@@ -307,12 +312,14 @@ describe("RemoteApiClient due/ack endpoints", () => {
 });
 
 describe("Windows scheduler & CLI daemon subcommands", () => {
-  it("builds task commands without secrets and runs schtasks only on win32", async () => {
+  it("builds cwd-independent task commands without secrets and runs schtasks only on win32", async () => {
     expect(buildDaemonTaskCommand("C:\\node.exe", "C:\\app\\dist\\main.js")).toBe(
       '"C:\\node.exe" "C:\\app\\dist\\main.js" daemon run',
     );
+    const tsxUrl = resolveTsxImportUrl();
+    expect(tsxUrl.startsWith("file://")).toBe(true);
     expect(buildDaemonTaskCommand("C:\\node.exe", "C:\\app\\src\\main.ts")).toBe(
-      '"C:\\node.exe" --import tsx "C:\\app\\src\\main.ts" daemon run',
+      `"C:\\node.exe" --conditions=development --import "${tsxUrl}" "C:\\app\\src\\main.ts" daemon run`,
     );
 
     const calls: { file: string; args: readonly string[] }[] = [];

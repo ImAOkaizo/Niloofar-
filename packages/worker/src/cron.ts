@@ -56,12 +56,12 @@ export async function handleWorkerScheduled(
   }
 
   const storage = new D1Storage(env.DB);
-  const due = await findDueNotifications(storage, clock, "telegram");
+  const rawSettings = await storage.getAllSettings();
+  const due = await findDueNotifications(storage, clock, "telegram", { settings: rawSettings });
   if (due.length === 0) {
     return { skipped: false, checked: 0, sent: 0, failed: 0 };
   }
 
-  const rawSettings = await storage.getAllSettings();
   const locale: TgLocale = rawSettings["lang.tg"] === "en" ? "en" : "fa";
   const calendar: CalendarType = rawSettings.calendar === "gregorian" ? "gregorian" : "jalali";
   const tz =

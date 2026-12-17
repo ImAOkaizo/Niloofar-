@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { err, ok, type Result } from "@niloofar/core";
 
@@ -25,6 +26,15 @@ function defaultExecCmd(file: string, args: readonly string[]): Promise<void> {
   return execFileAsync(file, [...args], { windowsHide: true }).then(() => undefined);
 }
 
+/** Resolve the `tsx` loader to an absolute file URL so `.ts` runs work from any working directory. */
+export function resolveTsxImportUrl(): string {
+  try {
+    return import.meta.resolve("tsx");
+  } catch {
+    return "tsx";
+  }
+}
+
 /** Resolve the runnable CLI entrypoint path (preferring built `dist/main.js` when present). */
 export async function resolveDaemonEntryPath(
   argvEntry: string | undefined = process.argv[1],
@@ -38,16 +48,29 @@ export async function resolveDaemonEntryPath(
       await access(distCandidate);
       return distCandidate;
     } catch {
-      return candidate;
+      // Fall through to module-relative dist lookup before falling back to .ts.
     }
+  } else if (candidate.length > 0) {
+    return candidate;
   }
-  return candidate;
+
+  const moduleDistCandidate = fileURLToPath(new URL("../main.js", import.meta.url));
+  try {
+    await access(moduleDistCandidate);
+    return moduleDistCandidate;
+  } catch {
+    return candidate;
+  }
 }
 
-/** Build the Windows Task Scheduler `/TR` command string (never embeds secrets). */
-export function buildDaemonTaskCommand(nodeExecPath: string, entryScriptPath: string): string {
+/** Build the Windows Task Scheduler `/TR` command string (cwd-independent, never embeds secrets). */
+export function buildDaemonTaskCommand(
+  nodeExecPath: string,
+  entryScriptPath: string,
+  tsxImportSpecifier: string = resolveTsxImportUrl(),
+): string {
   if (entryScriptPath.endsWith(".ts")) {
-    return `"${nodeExecPath}" --import tsx "${entryScriptPath}" daemon run`;
+    return `"${nodeExecPath}" --conditions=development --import "${tsxImportSpecifier}" "${entryScriptPath}" daemon run`;
   }
   return `"${nodeExecPath}" "${entryScriptPath}" daemon run`;
 }

@@ -124,6 +124,17 @@ export class InMemoryStorage implements Storage {
     return Promise.resolve();
   }
 
+  /** List recorded deliveries, optionally filtered by channel. */
+  listDeliveries(channel?: NotificationChannel): Promise<DeliveryRecord[]> {
+    const items: DeliveryRecord[] = [];
+    for (const record of this.deliveries.values()) {
+      if (channel === undefined || record.channel === channel) {
+        items.push({ ...record });
+      }
+    }
+    return Promise.resolve(items);
+  }
+
   /** Check whether a notification delivery has already been recorded. */
   hasDelivery(
     reminderId: number,

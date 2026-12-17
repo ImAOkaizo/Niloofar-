@@ -268,6 +268,11 @@ export class RemoteStorage implements Storage {
     return Promise.reject(new Error("recordDelivery is not supported by the remote CLI client."));
   }
 
+  /** Deliveries are queried server-side via `/api/due` (Milestone 7). */
+  listDeliveries(_channel?: NotificationChannel): Promise<DeliveryRecord[]> {
+    return Promise.reject(new Error("listDeliveries is not supported by the remote CLI client."));
+  }
+
   /** Deliveries are managed server-side on D1 (used starting Milestone 7). */
   hasDelivery(
     _reminderId: number,
