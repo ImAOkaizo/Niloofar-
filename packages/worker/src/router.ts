@@ -1,5 +1,7 @@
 import {
+  acknowledgeDeliveries,
   err,
+  findDueNotifications,
   isValidTimeZone,
   LocalReminderService,
   normalizeDigits,
@@ -8,9 +10,11 @@ import {
   validateReminderId,
   type Clock,
   type CreateReminderInput,
+  type DeliveryAckItem,
   type ErrorCode,
   type MessageParams,
   type NotificationChannel,
+  type NotificationKind,
   type Result,
   type SettingKey,
   type UpdateReminderPatch,
@@ -189,6 +193,60 @@ function statusForServiceError(code: ErrorCode): number {
   return code === "err.not_found" ? 404 : 400;
 }
 
+function parseNotificationChannel(raw: string): NotificationChannel | null {
+  return raw === "telegram" || raw === "windows" ? raw : null;
+}
+
+function parseNotificationKind(raw: string): NotificationKind | null {
+  return raw === "pre" || raw === "due" ? raw : null;
+}
+
+function parseAckSingleItem(raw: unknown): DeliveryAckItem | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.reminderId !== "number" || !Number.isSafeInteger(obj.reminderId) || obj.reminderId < 1) {
+    return null;
+  }
+  if (typeof obj.kind !== "string" || typeof obj.channel !== "string") {
+    return null;
+  }
+  const kind = parseNotificationKind(obj.kind);
+  const channel = parseNotificationChannel(obj.channel);
+  if (kind === null || channel === null) {
+    return null;
+  }
+  return {
+    reminderId: obj.reminderId,
+    kind,
+    channel,
+  };
+}
+
+function parseAckBody(body: Record<string, unknown>): Result<DeliveryAckItem[]> {
+  if (Object.hasOwn(body, "items")) {
+    if (!Array.isArray(body.items)) {
+      return err("err.unexpected");
+    }
+    const items: DeliveryAckItem[] = [];
+    for (const rawItem of body.items) {
+      const parsed = parseAckSingleItem(rawItem);
+      if (parsed === null) {
+        return err("err.unexpected");
+      }
+      items.push(parsed);
+    }
+    return ok(items);
+  }
+
+  const single = parseAckSingleItem(body);
+  if (single === null) {
+    return err("err.unexpected");
+  }
+  return ok([single]);
+}
+
 const defaultClock: Clock = {
   now: () => new Date(),
 };
@@ -270,6 +328,38 @@ export async function handleWorkerRequest(
 
   const storage = new D1Storage(env.DB);
   const service = new LocalReminderService(storage, clock);
+
+  if (path === "/api/due") {
+    if (method !== "GET") {
+      return errorResponse("err.unexpected", 405);
+    }
+    const rawChannel = url.searchParams.get("channel") ?? "windows";
+    const channel = parseNotificationChannel(rawChannel);
+    if (channel === null) {
+      return errorResponse("err.invalid_setting_value", 400, {
+        key: "channels",
+        value: rawChannel,
+      });
+    }
+    const due = await findDueNotifications(storage, clock, channel);
+    return jsonResponse(ok(due), 200);
+  }
+
+  if (path === "/api/ack") {
+    if (method !== "POST") {
+      return errorResponse("err.unexpected", 405);
+    }
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+    const ackRes = parseAckBody(parsedBody.body);
+    if (!ackRes.ok) {
+      return jsonResponse(ackRes, 400);
+    }
+    const acknowledged = await acknowledgeDeliveries(storage, clock, ackRes.data);
+    return jsonResponse(ok({ acknowledged }), 200);
+  }
 
   if (path === "/api/reminders") {
     if (method === "GET") {

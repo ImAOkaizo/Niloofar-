@@ -152,9 +152,12 @@ export class LocalReminderService implements ReminderService {
     return ok(created);
   }
 
-  /** Return all pending reminders sorted by due time ascending. */
+  /** Return all pending (future) reminders sorted by due time ascending. */
   async list(): Promise<Result<Reminder[]>> {
-    const items = await this.storage.listReminders();
+    const nowMs = this.clock.now().getTime();
+    const items = (await this.storage.listReminders()).filter(
+      (item) => Date.parse(item.dueAt) > nowMs,
+    );
     items.sort((a, b) => {
       const diff = Date.parse(a.dueAt) - Date.parse(b.dueAt);
       return diff !== 0 ? diff : a.id - b.id;

@@ -6,6 +6,13 @@ import {
   resolveRemoteConnection,
   type ConfigStore,
 } from "./config.js";
+import { NodeNotifierToastNotifier, type ToastNotifier } from "./daemon/notifier.js";
+import { DEFAULT_DAEMON_POLL_INTERVAL_MS, NotificationDaemon } from "./daemon/runner.js";
+import {
+  installDaemonTask,
+  uninstallDaemonTask,
+  type DaemonSchedulerOptions,
+} from "./daemon/scheduler.js";
 import { ReadlineCliIo, shouldUseAscii, type CliIo } from "./io.js";
 import {
   RemoteApiClient,
@@ -25,11 +32,27 @@ export interface CliRunnerDeps {
   fetchImpl?: FetchLike;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
+  notifier?: ToastNotifier;
+  scheduler?: DaemonSchedulerOptions;
+  pollIntervalMs?: number;
+  waitForStopSignal?: () => Promise<void>;
 }
 
 const systemClock: Clock = {
   now: () => new Date(),
 };
+
+function defaultWaitForStopSignal(): Promise<void> {
+  return new Promise((resolve) => {
+    const onStop = (): void => {
+      process.off("SIGINT", onStop);
+      process.off("SIGTERM", onStop);
+      resolve();
+    };
+    process.on("SIGINT", onStop);
+    process.on("SIGTERM", onStop);
+  });
+}
 
 async function handleConfigSubcommand(
   args: readonly string[],
@@ -82,7 +105,108 @@ async function handleConfigSubcommand(
   return 1;
 }
 
-/** Run CLI configuration subcommands or launch the REPL in remote (default) or `--local` dev mode. */
+async function handleDaemonSubcommand(
+  args: readonly string[],
+  deps: {
+    configStore: ConfigStore;
+    env: NodeJS.ProcessEnv;
+    clock: Clock;
+    fetchImpl?: FetchLike;
+    stdout: (line: string) => void;
+    stderr: (line: string) => void;
+    notifier?: ToastNotifier;
+    scheduler?: DaemonSchedulerOptions;
+    pollIntervalMs?: number;
+    waitForStopSignal?: () => Promise<void>;
+  },
+): Promise<number> {
+  const sub = args[0] ?? "run";
+  const config = await deps.configStore.load();
+  const locale: CliLocale = config.langCli ?? "en";
+
+  if (args.length > 1) {
+    deps.stderr(`  ${t(locale, "cli.daemon_usage")}`);
+    return 1;
+  }
+
+  if (sub === "install") {
+    const remote = resolveRemoteConnection(config, deps.env);
+    if (remote.apiUrl === undefined || remote.apiToken === undefined) {
+      deps.stderr(`  ${t(locale, "cli.remote_not_configured")}`);
+      return 1;
+    }
+    try {
+      const res = await installDaemonTask(deps.scheduler);
+      if (!res.ok) {
+        deps.stderr(`  ${t(locale, "cli.daemon_windows_only")}`);
+        return 1;
+      }
+      deps.stdout(`  ${t(locale, "cli.daemon_installed", { taskName: res.data.taskName })}`);
+      return 0;
+    } catch {
+      deps.stderr(`  ${t(locale, "err.unexpected")}`);
+      return 1;
+    }
+  }
+
+  if (sub === "uninstall") {
+    try {
+      const res = await uninstallDaemonTask(deps.scheduler);
+      if (!res.ok) {
+        deps.stderr(`  ${t(locale, "cli.daemon_windows_only")}`);
+        return 1;
+      }
+      deps.stdout(`  ${t(locale, "cli.daemon_uninstalled", { taskName: res.data.taskName })}`);
+      return 0;
+    } catch {
+      deps.stderr(`  ${t(locale, "err.unexpected")}`);
+      return 1;
+    }
+  }
+
+  if (sub !== "run") {
+    deps.stderr(`  ${t(locale, "cli.daemon_usage")}`);
+    return 1;
+  }
+
+  const remote = resolveRemoteConnection(config, deps.env);
+  if (remote.apiUrl === undefined || remote.apiToken === undefined) {
+    deps.stderr(`  ${t(locale, "cli.remote_not_configured")}`);
+    return 1;
+  }
+
+  const client = new RemoteApiClient({
+    baseUrl: remote.apiUrl,
+    token: remote.apiToken,
+    ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+  });
+  const storage = new RemoteStorage(client);
+  const pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_DAEMON_POLL_INTERVAL_MS;
+  const daemon = new NotificationDaemon({
+    apiClient: client,
+    storage,
+    configStore: deps.configStore,
+    notifier: deps.notifier ?? new NodeNotifierToastNotifier(),
+    clock: deps.clock,
+    pollIntervalMs,
+    onError: (msg) => {
+      deps.stderr(`  ${msg}`);
+    },
+  });
+
+  deps.stdout(
+    `  ${t(locale, "cli.daemon_started", { seconds: Math.max(1, Math.round(pollIntervalMs / 1000)) })}`,
+  );
+  await daemon.start();
+  try {
+    await (deps.waitForStopSignal ?? defaultWaitForStopSignal)();
+  } finally {
+    daemon.stop();
+  }
+  return 0;
+}
+
+/** Run CLI configuration/daemon subcommands or launch the REPL in remote (default) or `--local` dev mode. */
 export async function runCli(
   argv: readonly string[] = [],
   deps: CliRunnerDeps = {},
@@ -95,6 +219,23 @@ export async function runCli(
 
   if (argv[0] === "config") {
     return handleConfigSubcommand(argv.slice(1), configStore, env, stdout, stderr);
+  }
+
+  if (argv[0] === "daemon") {
+    return handleDaemonSubcommand(argv.slice(1), {
+      configStore,
+      env,
+      clock,
+      stdout,
+      stderr,
+      ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(deps.notifier !== undefined ? { notifier: deps.notifier } : {}),
+      ...(deps.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
+      ...(deps.pollIntervalMs !== undefined ? { pollIntervalMs: deps.pollIntervalMs } : {}),
+      ...(deps.waitForStopSignal !== undefined
+        ? { waitForStopSignal: deps.waitForStopSignal }
+        : {}),
+    });
   }
 
   const ascii = shouldUseAscii(argv);

@@ -103,5 +103,12 @@
   "cli.config_usage": "Ravesh-e estefade: config show | config set api-url <url> | config set api-token <token>",
   "cli.config_not_set": "(tanzim nashode)",
   "cli.config_token_set": "(tanzim shode, makhfi)",
-  "cli.config_summary": "API URL: {url} | API token: {token}"
+  "cli.config_summary": "API URL: {url} | API token: {token}",
+  "cli.daemon_usage": "Ravesh-e estefade: daemon run | daemon install | daemon uninstall",
+  "cli.daemon_started": "Daemon shoroo shod (har {seconds} sanie check mikone). Baraye tavaghof Ctrl+C bezan.",
+  "cli.daemon_installed": "Task-e shoroo-e Windows \"{taskName}\" nasb shod.",
+  "cli.daemon_uninstalled": "Task-e shoroo-e Windows \"{taskName}\" hazf shod.",
+  "cli.daemon_windows_only": "Nasb va hazf-e daemon faghat rooye Windows kar mikone.",
+  "cli.daemon_toast_title": "Niloofar",
+  "cli.daemon_poll_error": "Khata dar check-e daemon ({code}); dar nobat-e ba'd dobare talash mikone."
 }

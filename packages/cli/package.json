@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@niloofar/core": "workspace:*"
+    "@niloofar/core": "workspace:*",
+    "node-notifier": "^12.1.0"
   },
   "scripts": {
     "dev": "tsx src/main.ts",
@@ -12,5 +13,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node-notifier": "^8.0.5"
   }
 }

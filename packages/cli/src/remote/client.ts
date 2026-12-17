@@ -2,7 +2,9 @@ import {
   err,
   ok,
   type CreateReminderInput,
+  type DeliveryAckItem,
   type DeliveryRecord,
+  type DueNotification,
   type ErrorCode,
   type MessageParams,
   type NotificationChannel,
@@ -102,6 +104,19 @@ export class RemoteApiClient {
         : err(parsed.code);
     }
     return response.status === 401 ? err("err.unauthorized") : err("err.unexpected");
+  }
+
+  /** Fetch undelivered due notifications for `channel` via `GET /api/due`. */
+  fetchDue(channel: NotificationChannel = "windows"): Promise<Result<DueNotification[]>> {
+    return this.request<DueNotification[]>(
+      "GET",
+      `/api/due?channel=${encodeURIComponent(channel)}`,
+    );
+  }
+
+  /** Acknowledge delivered notifications via `POST /api/ack`. */
+  ackDeliveries(items: readonly DeliveryAckItem[]): Promise<Result<{ acknowledged: number }>> {
+    return this.request<{ acknowledged: number }>("POST", "/api/ack", { items });
   }
 }
 

@@ -70,6 +70,25 @@ describe("LocalReminderService with InMemoryStorage", () => {
     }
   });
 
+  it("hides past reminders from list() while keeping them in storage for delivery checks", async () => {
+    const { service, storage, clock } = makeHarness("2026-12-15T10:00:00.000Z");
+
+    await service.create({ name: "soon", dueAt: "2026-12-15T10:15:00.000Z" });
+    await service.create({ name: "later", dueAt: "2026-12-15T12:00:00.000Z" });
+
+    clock.advanceMinutes(15); // 10:15:00 -> "soon" is now due/past
+    const listAtDue = await service.list();
+    expect(listAtDue.ok).toBe(true);
+    if (listAtDue.ok) {
+      expect(listAtDue.data.map((r) => r.name)).toEqual(["later"]);
+    }
+
+    clock.advanceMinutes(30); // 10:45:00 -> still hidden from /list, still in storage
+    const listAfter = await service.list();
+    expect(listAfter.ok && listAfter.data.map((r) => r.name)).toEqual(["later"]);
+    expect((await storage.listReminders()).map((r) => r.name)).toEqual(["soon", "later"]);
+  });
+
   it("never reuses or renumbers IDs after delete or deleteAll", async () => {
     const { service } = makeHarness();
 

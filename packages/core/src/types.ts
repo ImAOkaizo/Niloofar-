@@ -51,6 +51,25 @@ export interface DeliveryRecord {
   deliveredAt: string;
 }
 
+/** Single notification due for delivery on a specific channel. */
+export interface DueNotification {
+  reminderId: number;
+  name: string;
+  dueAt: string;
+  scheduledAt: string;
+  kind: NotificationKind;
+  channel: NotificationChannel;
+  leadMin: number;
+  missed24h: boolean;
+}
+
+/** Payload item used to acknowledge a delivered notification. */
+export interface DeliveryAckItem {
+  reminderId: number;
+  kind: NotificationKind;
+  channel: NotificationChannel;
+}
+
 /** Stateless bot conversation session stored with an expiration timestamp. */
 export interface SessionRecord {
   chatId: string;

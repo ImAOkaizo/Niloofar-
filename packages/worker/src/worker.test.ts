@@ -1,4 +1,4 @@
-import type { Clock, Reminder, Result } from "@niloofar/core";
+import type { Clock, DueNotification, Reminder, Result } from "@niloofar/core";
 import { describe, expect, it, vi } from "vitest";
 import { authorizeBearerRequest, constantTimeEqual } from "./auth.js";
 import type {
@@ -7,7 +7,7 @@ import type {
   D1ResultLike,
   WorkerEnv,
 } from "./d1Types.js";
-import worker, { handleWorkerRequest } from "./index.js";
+import worker, { handleWorkerRequest, handleWorkerScheduled } from "./index.js";
 import { D1Storage } from "./storage/d1.js";
 import type {
   TelegramApi,
@@ -962,6 +962,193 @@ describe("Telegram webhook and setup routes", () => {
       const logged = errorSpy.mock.calls.map((call) => call.join(" ")).join("\n");
       expect(logged).toContain("[REDACTED]");
       expect(logged).not.toContain(TEST_BOT_TOKEN);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
+
+describe("Cron Trigger, /api/due, and /api/ack", () => {
+  it("sends pre + due Telegram messages once for a 2-min-ahead reminder and handles >24h missed", async () => {
+    const db = new FakeD1Database();
+    const api = new RecordingTelegramApi();
+    let currentIso = "2026-12-10T09:00:00.000Z";
+    const clock: Clock = { now: () => new Date(currentIso) };
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    // Create a reminder 2 minutes ahead (09:02 UTC = 12:32 Asia/Tehran) with lead = 1m.
+    await handleWorkerRequest(
+      makeRequest("/api/reminders", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { name: "Tea", dueAt: "2026-12-10T09:02:00.000Z", leadMin: 1 },
+      }),
+      env,
+      clock,
+    );
+
+    // At 09:00 -> nothing due yet.
+    const t0 = await handleWorkerScheduled(env, clock, { api });
+    expect(t0).toEqual({ skipped: false, checked: 0, sent: 0, failed: 0 });
+
+    // At 09:01 -> pre fires once in Persian with Persian digits.
+    currentIso = "2026-12-10T09:01:00.000Z";
+    const t1 = await handleWorkerScheduled(env, clock, { api });
+    expect(t1).toEqual({ skipped: false, checked: 1, sent: 1, failed: 0 });
+    expect(api.sent[0]?.text).toContain("Tea");
+    expect(api.sent[0]?.text).toContain("۱۲:۳۲");
+    expect(api.sent[0]?.text).toContain("۱ دقیقه دیگه");
+
+    // Re-running at 09:01:30 must NOT duplicate pre.
+    currentIso = "2026-12-10T09:01:30.000Z";
+    expect(await handleWorkerScheduled(env, clock, { api })).toEqual({
+      skipped: false,
+      checked: 0,
+      sent: 0,
+      failed: 0,
+    });
+
+    // At 09:02 -> due fires once; GET /api/reminders hides past reminder #1.
+    currentIso = "2026-12-10T09:02:00.000Z";
+    const t2 = await handleWorkerScheduled(env, clock, { api });
+    expect(t2).toEqual({ skipped: false, checked: 1, sent: 1, failed: 0 });
+    expect(api.sent).toHaveLength(2);
+    expect(api.sent[1]?.text).toBe("⏰ یادآوری: Tea — ۱۲:۳۲");
+
+    const listAfterDue = await handleWorkerRequest(
+      makeRequest("/api/reminders", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(await listAfterDue.json()).toEqual({ ok: true, data: [] });
+
+    // Re-running at 09:03 must NOT duplicate due.
+    currentIso = "2026-12-10T09:03:00.000Z";
+    expect(await handleWorkerScheduled(env, clock, { api })).toEqual({
+      skipped: false,
+      checked: 0,
+      sent: 0,
+      failed: 0,
+    });
+
+    // Reminder created at 09:03 for 10:00 (pre = 09:30), then cron fires >24h later -> missed wording.
+    await handleWorkerRequest(
+      makeRequest("/api/reminders", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { name: "Missed task", dueAt: "2026-12-10T10:00:00.000Z", leadMin: 0 },
+      }),
+      env,
+      clock,
+    );
+    currentIso = "2026-12-11T12:00:00.000Z";
+    const missedRun = await handleWorkerScheduled(env, clock, { api });
+    expect(missedRun).toEqual({ skipped: false, checked: 1, sent: 1, failed: 0 });
+    expect(api.sent[2]?.text).toContain("یادآوری از دست رفته: Missed task");
+  });
+
+  it("redacts secrets if cron sendMessage fails and respects /api/due + /api/ack + edit reset", async () => {
+    const db = new FakeD1Database();
+    let currentIso = "2026-12-10T09:00:00.000Z";
+    const clock: Clock = { now: () => new Date(currentIso) };
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    await handleWorkerRequest(
+      makeRequest("/api/reminders", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { name: "Windows task", dueAt: "2026-12-10T09:02:00.000Z", leadMin: 1 },
+      }),
+      env,
+      clock,
+    );
+
+    // Unauthenticated /api/due and /api/ack reject with 401.
+    expect((await handleWorkerRequest(makeRequest("/api/due?channel=windows"), env, clock)).status).toBe(
+      401,
+    );
+    expect(
+      (
+        await handleWorkerRequest(
+          makeRequest("/api/ack", { method: "POST", body: { items: [] } }),
+          env,
+          clock,
+        )
+      ).status,
+    ).toBe(401);
+
+    // At 09:01, windows pre is due; ack marks it delivered.
+    currentIso = "2026-12-10T09:01:00.000Z";
+    const dueRes1 = await handleWorkerRequest(
+      makeRequest("/api/due?channel=windows", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(dueRes1.status).toBe(200);
+    const dueJson1 = (await dueRes1.json()) as Result<DueNotification[]>;
+    expect(dueJson1.ok && dueJson1.data.map((item) => item.kind)).toEqual(["pre"]);
+
+    const ackRes = await handleWorkerRequest(
+      makeRequest("/api/ack", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { items: [{ reminderId: 1, kind: "pre", channel: "windows" }] },
+      }),
+      env,
+      clock,
+    );
+    expect(ackRes.status).toBe(200);
+    expect(await ackRes.json()).toEqual({ ok: true, data: { acknowledged: 1 } });
+
+    // Polling again immediately returns empty.
+    const dueRes2 = await handleWorkerRequest(
+      makeRequest("/api/due?channel=windows", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(await dueRes2.json()).toEqual({ ok: true, data: [] });
+
+    // Editing leadMin resets delivery state so pre fires again at new schedule.
+    await handleWorkerRequest(
+      makeRequest("/api/reminders/1", {
+        method: "PATCH",
+        token: TEST_TOKEN,
+        body: { leadMin: 1 },
+      }),
+      env,
+      clock,
+    );
+    const dueResAfterEdit = await handleWorkerRequest(
+      makeRequest("/api/due?channel=windows", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    const dueJsonAfterEdit = (await dueResAfterEdit.json()) as Result<DueNotification[]>;
+    expect(dueJsonAfterEdit.ok && dueJsonAfterEdit.data).toHaveLength(1);
+
+    // Failed Telegram cron send does not record delivery and redacts BOT_TOKEN in logs.
+    const failingApi = new RecordingTelegramApi();
+    failingApi.sendMessage = () => Promise.reject(new Error(`tg error token=${TEST_BOT_TOKEN}`));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const failedCron = await handleWorkerScheduled(env, clock, { api: failingApi });
+      expect(failedCron).toEqual({ skipped: false, checked: 1, sent: 0, failed: 1 });
+      const logged = errorSpy.mock.calls.map((c) => c.join(" ")).join("\n");
+      expect(logged).toContain("[REDACTED]");
+      expect(logged).not.toContain(TEST_BOT_TOKEN);
+      expect(await new D1Storage(db).hasDelivery(1, "pre", "telegram")).toBe(false);
     } finally {
       errorSpy.mockRestore();
     }

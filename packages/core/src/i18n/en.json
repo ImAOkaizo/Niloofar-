@@ -104,6 +104,13 @@
   "cli.config_not_set": "(not set)",
   "cli.config_token_set": "(set, hidden)",
   "cli.config_summary": "API URL: {url} | API token: {token}",
+  "cli.daemon_usage": "Usage: daemon run | daemon install | daemon uninstall",
+  "cli.daemon_started": "Daemon started (polling every {seconds}s). Press Ctrl+C to stop.",
+  "cli.daemon_installed": "Windows startup task \"{taskName}\" installed.",
+  "cli.daemon_uninstalled": "Windows startup task \"{taskName}\" removed.",
+  "cli.daemon_windows_only": "Daemon autostart install/uninstall is only supported on Windows.",
+  "cli.daemon_toast_title": "Niloofar",
+  "cli.daemon_poll_error": "Daemon poll error ({code}); retrying on next tick.",
 
   "tg.welcome": "Hello! I am Niloofar. Choose an action or type a command.",
   "tg.choose_type": "What would you like to create?",

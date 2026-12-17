@@ -7,6 +7,6 @@ binding = "DB"
 database_name = "niloofar-db"
 database_id = "d9de0b20-5bd1-4ff4-8a00-05c1e8a68f86"
 
-# Cron trigger (every minute) is enabled in Milestone 7 when notification sending is implemented:
-# [triggers]
-# crons = ["* * * * *"]
+# Cron trigger (every minute) sends scheduled Telegram reminder notifications (Milestone 7):
+[triggers]
+crons = ["* * * * *"]

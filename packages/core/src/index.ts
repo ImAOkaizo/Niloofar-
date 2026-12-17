@@ -8,3 +8,4 @@ export * from "./parser/tokenizer.js";
 export * from "./parser/parse.js";
 export * from "./storage/memory.js";
 export * from "./services/reminder.js";
+export * from "./services/notifications.js";

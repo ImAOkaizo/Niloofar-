@@ -1,4 +1,5 @@
 import { authorizeBearerRequest, constantTimeEqual, type AuthCheckResult } from "./auth.js";
+import { handleWorkerScheduled, type CronRunSummary, type WorkerScheduledDeps } from "./cron.js";
 import type {
   D1DatabaseLike,
   D1MetaLike,
@@ -31,19 +32,19 @@ import type {
 } from "./telegram/types.js";
 import { handleTelegramWebhook, type TelegramWebhookDeps } from "./telegram/webhook.js";
 
-/** Cloudflare Worker entrypoint exposing REST API (M5), Telegram webhook (M6), and cron skeleton (M7). */
+/** Cloudflare Worker entrypoint exposing REST API (M5), Telegram webhook (M6), and Cron notifications (M7). */
 const worker = {
   fetch(request: Request, env: WorkerEnv, _ctx?: ExecutionContextLike): Promise<Response> {
     return handleWorkerRequest(request, env);
   },
 
-  // Notification delivery via cron trigger is implemented in Milestone 7.
-  scheduled(
-    _event: ScheduledEventLike,
-    _env: WorkerEnv,
+  async scheduled(
+    event: ScheduledEventLike,
+    env: WorkerEnv,
     _ctx: ExecutionContextLike,
   ): Promise<void> {
-    return Promise.resolve();
+    const scheduledMs = Number.isFinite(event.scheduledTime) ? event.scheduledTime : Date.now();
+    await handleWorkerScheduled(env, { now: () => new Date(scheduledMs) });
   },
 };
 
@@ -58,11 +59,13 @@ export {
   getTelegramStatus,
   handleTelegramWebhook,
   handleWorkerRequest,
+  handleWorkerScheduled,
   setupTelegramBot,
   TelegramBotHandler,
 };
 export type {
   AuthCheckResult,
+  CronRunSummary,
   D1DatabaseLike,
   D1MetaLike,
   D1PreparedStatementLike,
@@ -82,4 +85,5 @@ export type {
   TelegramWebhookInfo,
   WorkerEnv,
   WorkerRequestOptions,
+  WorkerScheduledDeps,
 };
