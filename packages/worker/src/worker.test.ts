@@ -1,5 +1,5 @@
 import type { Clock, Reminder, Result } from "@niloofar/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authorizeBearerRequest, constantTimeEqual } from "./auth.js";
 import type {
   D1DatabaseLike,
@@ -9,6 +9,12 @@ import type {
 } from "./d1Types.js";
 import worker, { handleWorkerRequest } from "./index.js";
 import { D1Storage } from "./storage/d1.js";
+import type {
+  TelegramApi,
+  TelegramBotCommand,
+  TelegramInlineKeyboard,
+  TelegramWebhookInfo,
+} from "./telegram/types.js";
 
 interface ReminderRow {
   id: number;
@@ -556,5 +562,408 @@ describe("Worker REST API", () => {
         { waitUntil: () => undefined },
       ),
     ).resolves.toBeUndefined();
+  });
+});
+
+class RecordingTelegramApi implements TelegramApi {
+  readonly sent: { kind: "send" | "edit"; text: string; replyMarkup?: TelegramInlineKeyboard }[] =
+    [];
+  readonly setWebhookCalls: {
+    url: string;
+    secretToken: string;
+    allowedUpdates: readonly string[];
+  }[] = [];
+  readonly setMyCommandsCalls: {
+    commands: readonly TelegramBotCommand[];
+    languageCode?: string;
+  }[] = [];
+
+  sendMessage(
+    _chatId: string | number,
+    text: string,
+    options?: { replyMarkup?: TelegramInlineKeyboard },
+  ): Promise<void> {
+    this.sent.push({
+      kind: "send",
+      text,
+      ...(options?.replyMarkup !== undefined ? { replyMarkup: options.replyMarkup } : {}),
+    });
+    return Promise.resolve();
+  }
+
+  editMessageText(
+    _chatId: string | number,
+    _messageId: number,
+    text: string,
+    options?: { replyMarkup?: TelegramInlineKeyboard },
+  ): Promise<void> {
+    this.sent.push({
+      kind: "edit",
+      text,
+      ...(options?.replyMarkup !== undefined ? { replyMarkup: options.replyMarkup } : {}),
+    });
+    return Promise.resolve();
+  }
+
+  answerCallbackQuery(_callbackQueryId: string): Promise<void> {
+    return Promise.resolve();
+  }
+
+  setWebhook(params: {
+    url: string;
+    secretToken: string;
+    allowedUpdates: readonly string[];
+  }): Promise<void> {
+    this.setWebhookCalls.push(params);
+    return Promise.resolve();
+  }
+
+  setMyCommands(
+    commands: readonly TelegramBotCommand[],
+    options?: { languageCode?: string },
+  ): Promise<void> {
+    this.setMyCommandsCalls.push({
+      commands,
+      ...(options?.languageCode !== undefined ? { languageCode: options.languageCode } : {}),
+    });
+    return Promise.resolve();
+  }
+
+  getWebhookInfo(): Promise<TelegramWebhookInfo> {
+    return Promise.resolve({
+      url: "https://worker.example/telegram/webhook",
+      hasCustomCertificate: false,
+      pendingUpdateCount: 2,
+    });
+  }
+}
+
+const TEST_BOT_TOKEN = "123456:TEST_BOT_TOKEN_SECRET";
+const TEST_WEBHOOK_SECRET = "webhook-secret-xyz";
+const TEST_OWNER_ID = "777888999";
+
+function makeWebhookRequest(body: unknown, secretHeader?: string): Request {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (secretHeader !== undefined) {
+    headers["X-Telegram-Bot-Api-Secret-Token"] = secretHeader;
+  }
+  return new Request("https://worker.example/telegram/webhook", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+describe("Telegram webhook and setup routes", () => {
+  it("fails closed when bot secrets are missing and rejects invalid webhook secrets before DB", async () => {
+    const db = new FakeD1Database();
+    const api = new RecordingTelegramApi();
+    const clock = new FakeClock("2026-12-10T09:00:00.000Z");
+
+    const missingEnvRes = await handleWorkerRequest(
+      makeWebhookRequest({ update_id: 1 }, TEST_WEBHOOK_SECRET),
+      { DB: db, API_TOKEN: TEST_TOKEN },
+      clock,
+      { telegramApi: api },
+    );
+    expect(missingEnvRes.status).toBe(500);
+    expect(db.prepareCalls).toBe(0);
+
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    const noSecretRes = await handleWorkerRequest(
+      makeWebhookRequest({ update_id: 2 }),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+    expect(noSecretRes.status).toBe(401);
+
+    const wrongSecretRes = await handleWorkerRequest(
+      makeWebhookRequest({ update_id: 3 }, "wrong-secret"),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+    expect(wrongSecretRes.status).toBe(401);
+    expect(db.prepareCalls).toBe(0);
+  });
+
+  it("ignores non-owner updates at webhook middleware with 200 and zero DB calls", async () => {
+    const db = new FakeD1Database();
+    const api = new RecordingTelegramApi();
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    const res = await handleWorkerRequest(
+      makeWebhookRequest(
+        {
+          update_id: 10,
+          message: {
+            message_id: 1,
+            date: 1700000000,
+            chat: { id: 555111, type: "private" },
+            from: { id: 555111, is_bot: false, first_name: "Stranger" },
+            text: "/list",
+          },
+        },
+        TEST_WEBHOOK_SECRET,
+      ),
+      env,
+      new FakeClock("2026-12-10T09:00:00.000Z"),
+      { telegramApi: api },
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.prepareCalls).toBe(0);
+    expect(api.sent).toHaveLength(0);
+  });
+
+  it("shares D1 reminders between REST API and grammY Telegram webhook", async () => {
+    const db = new FakeD1Database();
+    const api = new RecordingTelegramApi();
+    const clock = new FakeClock("2026-12-10T09:00:00.000Z");
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    // Create via REST API (same path CLI uses).
+    const restCreate = await handleWorkerRequest(
+      makeRequest("/api/reminders", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { name: "Shared D1 task", dueAt: "2026-12-15T14:30:00.000Z", leadMin: 15 },
+      }),
+      env,
+      clock,
+    );
+    expect(restCreate.status).toBe(201);
+
+    // Owner runs /list via Telegram webhook and sees the exact reminder created over REST.
+    const tgList = await handleWorkerRequest(
+      makeWebhookRequest(
+        {
+          update_id: 20,
+          message: {
+            message_id: 2,
+            date: 1700000000,
+            chat: { id: Number(TEST_OWNER_ID), type: "private" },
+            from: { id: Number(TEST_OWNER_ID), is_bot: false, first_name: "Owner" },
+            text: "/list",
+          },
+        },
+        TEST_WEBHOOK_SECRET,
+      ),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+
+    expect(tgList.status).toBe(200);
+    expect(api.sent).toHaveLength(1);
+    const buttonText = api.sent[0]?.replyMarkup?.inline_keyboard[0]?.[0]?.text ?? "";
+    expect(buttonText).toContain("Shared D1 task");
+  });
+
+  it("protects /api/telegram/setup and /api/telegram/status with Bearer token and hides secrets", async () => {
+    const db = new FakeD1Database();
+    const api = new RecordingTelegramApi();
+    const clock = new FakeClock("2026-12-10T09:00:00.000Z");
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    const unauth = await handleWorkerRequest(
+      makeRequest("/api/telegram/setup", { method: "POST" }),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+    expect(unauth.status).toBe(401);
+
+    const setupRes = await handleWorkerRequest(
+      makeRequest("/api/telegram/setup", { method: "POST", token: TEST_TOKEN }),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+    expect(setupRes.status).toBe(200);
+    const setupText = await setupRes.text();
+    expect(setupText).not.toContain(TEST_BOT_TOKEN);
+    expect(setupText).not.toContain(TEST_WEBHOOK_SECRET);
+    expect(setupText).not.toContain('"exit"');
+    expect(api.setWebhookCalls[0]).toEqual({
+      url: "https://worker.example/telegram/webhook",
+      secretToken: TEST_WEBHOOK_SECRET,
+      allowedUpdates: ["message", "callback_query"],
+    });
+    expect(api.setMyCommandsCalls).toHaveLength(3);
+
+    const statusRes = await handleWorkerRequest(
+      makeRequest("/api/telegram/status", { token: TEST_TOKEN }),
+      env,
+      clock,
+      { telegramApi: api },
+    );
+    expect(statusRes.status).toBe(200);
+    expect(await statusRes.json()).toEqual({
+      ok: true,
+      data: {
+        url: "https://worker.example/telegram/webhook",
+        hasCustomCertificate: false,
+        pendingUpdateCount: 2,
+      },
+    });
+  });
+
+  it("returns 502 err.unexpected without leaking secrets when /api/telegram/setup or /status throws", async () => {
+    const db = new FakeD1Database();
+    const clock = new FakeClock("2026-12-10T09:00:00.000Z");
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    const failingApi = new RecordingTelegramApi();
+    failingApi.setWebhook = () =>
+      Promise.reject(new Error(`boom bot=${TEST_BOT_TOKEN} sec=${TEST_WEBHOOK_SECRET}`));
+    failingApi.getWebhookInfo = () =>
+      Promise.reject(new Error(`status fail bot=${TEST_BOT_TOKEN} api=${TEST_TOKEN}`));
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const setupRes = await handleWorkerRequest(
+        makeRequest("/api/telegram/setup", { method: "POST", token: TEST_TOKEN }),
+        env,
+        clock,
+        { telegramApi: failingApi },
+      );
+      expect(setupRes.status).toBe(502);
+      const setupText = await setupRes.text();
+      expect(JSON.parse(setupText)).toEqual({ ok: false, code: "err.unexpected" });
+      expect(setupText).not.toContain(TEST_BOT_TOKEN);
+      expect(setupText).not.toContain(TEST_WEBHOOK_SECRET);
+
+      const statusRes = await handleWorkerRequest(
+        makeRequest("/api/telegram/status", { token: TEST_TOKEN }),
+        env,
+        clock,
+        { telegramApi: failingApi },
+      );
+      expect(statusRes.status).toBe(502);
+      const statusText = await statusRes.text();
+      expect(JSON.parse(statusText)).toEqual({ ok: false, code: "err.unexpected" });
+      expect(statusText).not.toContain(TEST_BOT_TOKEN);
+      expect(statusText).not.toContain(TEST_TOKEN);
+
+      const logged = errorSpy.mock.calls.map((call) => call.join(" ")).join("\n");
+      expect(logged).not.toContain(TEST_BOT_TOKEN);
+      expect(logged).not.toContain(TEST_WEBHOOK_SECRET);
+      expect(logged).not.toContain(TEST_TOKEN);
+      expect(logged).toContain("[REDACTED]");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns 200 on webhook update errors, logs sanitized errors, and ignores message-not-modified", async () => {
+    const db = new FakeD1Database();
+    const clock = new FakeClock("2026-12-10T09:00:00.000Z");
+    const env: WorkerEnv = {
+      DB: db,
+      API_TOKEN: TEST_TOKEN,
+      BOT_TOKEN: TEST_BOT_TOKEN,
+      WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+      OWNER_TELEGRAM_ID: TEST_OWNER_ID,
+    };
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const notModifiedApi = new RecordingTelegramApi();
+      notModifiedApi.editMessageText = () =>
+        Promise.reject(
+          new Error(
+            "Telegram API editMessageText failed with status 400: Bad Request: message is not modified",
+          ),
+        );
+
+      const notModRes = await handleWorkerRequest(
+        makeWebhookRequest(
+          {
+            update_id: 30,
+            callback_query: {
+              id: "cb-30",
+              from: { id: Number(TEST_OWNER_ID), is_bot: false, first_name: "Owner" },
+              data: "cfg:menu",
+              message: {
+                message_id: 10,
+                date: 1700000000,
+                chat: { id: Number(TEST_OWNER_ID), type: "private" },
+              },
+            },
+          },
+          TEST_WEBHOOK_SECRET,
+        ),
+        env,
+        clock,
+        { telegramApi: notModifiedApi },
+      );
+      expect(notModRes.status).toBe(200);
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      const failingApi = new RecordingTelegramApi();
+      failingApi.sendMessage = () =>
+        Promise.reject(new Error(`send failure with ${TEST_BOT_TOKEN}`));
+
+      const failRes = await handleWorkerRequest(
+        makeWebhookRequest(
+          {
+            update_id: 31,
+            message: {
+              message_id: 11,
+              date: 1700000000,
+              chat: { id: Number(TEST_OWNER_ID), type: "private" },
+              from: { id: Number(TEST_OWNER_ID), is_bot: false, first_name: "Owner" },
+              text: "/list",
+            },
+          },
+          TEST_WEBHOOK_SECRET,
+        ),
+        env,
+        clock,
+        { telegramApi: failingApi },
+      );
+      expect(failRes.status).toBe(200);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const logged = errorSpy.mock.calls.map((call) => call.join(" ")).join("\n");
+      expect(logged).toContain("[REDACTED]");
+      expect(logged).not.toContain(TEST_BOT_TOKEN);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

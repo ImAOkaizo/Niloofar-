@@ -40,4 +40,7 @@ export interface ExecutionContextLike {
 export interface WorkerEnv {
   DB: D1DatabaseLike;
   API_TOKEN?: string;
+  BOT_TOKEN?: string;
+  WEBHOOK_SECRET?: string;
+  OWNER_TELEGRAM_ID?: string;
 }

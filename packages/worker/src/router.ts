@@ -18,6 +18,15 @@ import {
 import { authorizeBearerRequest } from "./auth.js";
 import type { WorkerEnv } from "./d1Types.js";
 import { D1Storage } from "./storage/d1.js";
+import { FetchTelegramApi } from "./telegram/api.js";
+import { getTelegramStatus, setupTelegramBot } from "./telegram/setup.js";
+import type { TelegramApi } from "./telegram/types.js";
+import { handleTelegramWebhook } from "./telegram/webhook.js";
+
+/** Optional dependencies injected into `handleWorkerRequest` for unit tests. */
+export interface WorkerRequestOptions {
+  telegramApi?: TelegramApi;
+}
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -184,21 +193,80 @@ const defaultClock: Clock = {
   now: () => new Date(),
 };
 
-/** Route and handle authenticated REST API requests for reminders and settings. */
+function sanitizeWorkerError(error: unknown, secrets: readonly (string | undefined)[]): string {
+  let text = error instanceof Error ? error.message : "unknown error";
+  for (const secret of secrets) {
+    const trimmed = secret?.trim() ?? "";
+    if (trimmed.length > 0) {
+      text = text.split(trimmed).join("[REDACTED]");
+    }
+  }
+  return text;
+}
+
+/** Route and handle Telegram webhook and authenticated REST API requests. */
 export async function handleWorkerRequest(
   request: Request,
   env: WorkerEnv,
   clock: Clock = defaultClock,
+  options: WorkerRequestOptions = {},
 ): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+
+  // Telegram webhook uses X-Telegram-Bot-Api-Secret-Token instead of API_TOKEN.
+  if (path === "/telegram/webhook") {
+    return handleTelegramWebhook(request, env, clock, {
+      ...(options.telegramApi !== undefined ? { api: options.telegramApi } : {}),
+    });
+  }
+
   // Always enforce Bearer auth before instantiating storage or touching D1.
   const auth = await authorizeBearerRequest(request, env.API_TOKEN);
   if (!auth.ok) {
     return errorResponse(auth.code, auth.status);
   }
 
-  const url = new URL(request.url);
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  const method = request.method.toUpperCase();
+  if (path === "/api/telegram/setup" || path === "/api/telegram/status") {
+    const botToken = env.BOT_TOKEN?.trim() ?? "";
+    if (botToken.length === 0) {
+      return errorResponse("err.unexpected", 500);
+    }
+    const api = options.telegramApi ?? new FetchTelegramApi(botToken);
+
+    if (path === "/api/telegram/setup" && method === "POST") {
+      const webhookSecret = env.WEBHOOK_SECRET?.trim() ?? "";
+      if (webhookSecret.length === 0) {
+        return errorResponse("err.unexpected", 500);
+      }
+      try {
+        const summary = await setupTelegramBot({
+          origin: url.origin,
+          webhookSecret,
+          api,
+        });
+        return jsonResponse(ok(summary), 200);
+      } catch (error) {
+        const sanitized = sanitizeWorkerError(error, [botToken, webhookSecret, env.API_TOKEN]);
+        console.error(`Telegram setup failed: ${sanitized}`);
+        return errorResponse("err.unexpected", 502);
+      }
+    }
+
+    if (method === "GET") {
+      try {
+        const info = await getTelegramStatus(api);
+        return jsonResponse(ok(info), 200);
+      } catch (error) {
+        const sanitized = sanitizeWorkerError(error, [botToken, env.WEBHOOK_SECRET, env.API_TOKEN]);
+        console.error(`Telegram status failed: ${sanitized}`);
+        return errorResponse("err.unexpected", 502);
+      }
+    }
+
+    return errorResponse("err.unexpected", 405);
+  }
 
   const storage = new D1Storage(env.DB);
   const service = new LocalReminderService(storage, clock);
