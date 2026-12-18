@@ -110,5 +110,7 @@
   "cli.daemon_uninstalled": "Task-e shoroo-e Windows \"{taskName}\" hazf shod.",
   "cli.daemon_windows_only": "Nasb va hazf-e daemon faghat rooye Windows kar mikone.",
   "cli.daemon_toast_title": "Niloofar",
-  "cli.daemon_poll_error": "Khata dar check-e daemon ({code}); dar nobat-e ba'd dobare talash mikone."
+  "cli.daemon_poll_error": "Khata dar check-e daemon ({code}); dar nobat-e ba'd dobare talash mikone.",
+  "cli.daemon_access_denied": "Dastresi baraye taghyir-e task-e Windows rad shod. In dastoor ra dar terminal-e Administrator (Run as Administrator) ejra kon.",
+  "cli.daemon_log_path": "Log-e daemon: {path}"
 }

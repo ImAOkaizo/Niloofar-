@@ -23,8 +23,8 @@ export interface ConfigStore {
 }
 
 /** Resolve the per-user Niloofar directory (`~/.niloofar` or `NILOOFAR_HOME`). */
-export function resolveNiloofarHome(): string {
-  const override = process.env.NILOOFAR_HOME?.trim();
+export function resolveNiloofarHome(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.NILOOFAR_HOME?.trim();
   if (override !== undefined && override.length > 0) {
     return override;
   }

@@ -13,6 +13,8 @@ export default defineConfig(
       "index.html",
       "vite.config.ts",
       "eslint.config.mjs",
+      "vitest.config.ts",
+      "**/vitest.config.ts",
       "src/**",
     ],
   },

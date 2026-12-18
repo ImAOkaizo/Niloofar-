@@ -3,13 +3,16 @@ import { CliApp } from "./app.js";
 import {
   FileConfigStore,
   normalizeApiUrl,
+  resolveNiloofarHome,
   resolveRemoteConnection,
   type ConfigStore,
 } from "./config.js";
+import { FileDaemonLogger, resolveDaemonLogPath, type DaemonLogger } from "./daemon/logger.js";
 import { NodeNotifierToastNotifier, type ToastNotifier } from "./daemon/notifier.js";
 import { DEFAULT_DAEMON_POLL_INTERVAL_MS, NotificationDaemon } from "./daemon/runner.js";
 import {
   installDaemonTask,
+  isAccessDeniedError,
   uninstallDaemonTask,
   type DaemonSchedulerOptions,
 } from "./daemon/scheduler.js";
@@ -34,6 +37,7 @@ export interface CliRunnerDeps {
   stderr?: (line: string) => void;
   notifier?: ToastNotifier;
   scheduler?: DaemonSchedulerOptions;
+  daemonLogger?: DaemonLogger;
   pollIntervalMs?: number;
   waitForStopSignal?: () => Promise<void>;
 }
@@ -52,6 +56,22 @@ function defaultWaitForStopSignal(): Promise<void> {
     process.on("SIGINT", onStop);
     process.on("SIGTERM", onStop);
   });
+}
+
+function describeSchedulerFailure(error: unknown, locale: CliLocale): string {
+  if (isAccessDeniedError(error)) {
+    return t(locale, "cli.daemon_access_denied");
+  }
+  const generic = t(locale, "err.unexpected");
+  let raw = "";
+  if (typeof error === "object" && error !== null) {
+    const stderrText = (error as { stderr?: unknown }).stderr;
+    if (typeof stderrText === "string") {
+      raw = stderrText;
+    }
+  }
+  const reason = raw.replace(/\s+/g, " ").trim().slice(0, 200);
+  return reason.length > 0 ? generic + " (" + reason + ")" : generic;
 }
 
 async function handleConfigSubcommand(
@@ -116,6 +136,7 @@ async function handleDaemonSubcommand(
     stderr: (line: string) => void;
     notifier?: ToastNotifier;
     scheduler?: DaemonSchedulerOptions;
+    daemonLogger?: DaemonLogger;
     pollIntervalMs?: number;
     waitForStopSignal?: () => Promise<void>;
   },
@@ -129,6 +150,11 @@ async function handleDaemonSubcommand(
     return 1;
   }
 
+  const schedulerOptions: DaemonSchedulerOptions = {
+    niloofarHome: resolveNiloofarHome(deps.env),
+    ...deps.scheduler,
+  };
+
   if (sub === "install") {
     const remote = resolveRemoteConnection(config, deps.env);
     if (remote.apiUrl === undefined || remote.apiToken === undefined) {
@@ -136,30 +162,38 @@ async function handleDaemonSubcommand(
       return 1;
     }
     try {
-      const res = await installDaemonTask(deps.scheduler);
+      const res = await installDaemonTask(schedulerOptions);
       if (!res.ok) {
-        deps.stderr(`  ${t(locale, "cli.daemon_windows_only")}`);
+        const key =
+          res.code === "cli.daemon_access_denied"
+            ? "cli.daemon_access_denied"
+            : "cli.daemon_windows_only";
+        deps.stderr(`  ${t(locale, key)}`);
         return 1;
       }
       deps.stdout(`  ${t(locale, "cli.daemon_installed", { taskName: res.data.taskName })}`);
       return 0;
-    } catch {
-      deps.stderr(`  ${t(locale, "err.unexpected")}`);
+    } catch (error: unknown) {
+      deps.stderr("  " + describeSchedulerFailure(error, locale));
       return 1;
     }
   }
 
   if (sub === "uninstall") {
     try {
-      const res = await uninstallDaemonTask(deps.scheduler);
+      const res = await uninstallDaemonTask(schedulerOptions);
       if (!res.ok) {
-        deps.stderr(`  ${t(locale, "cli.daemon_windows_only")}`);
+        const key =
+          res.code === "cli.daemon_access_denied"
+            ? "cli.daemon_access_denied"
+            : "cli.daemon_windows_only";
+        deps.stderr(`  ${t(locale, key)}`);
         return 1;
       }
       deps.stdout(`  ${t(locale, "cli.daemon_uninstalled", { taskName: res.data.taskName })}`);
       return 0;
-    } catch {
-      deps.stderr(`  ${t(locale, "err.unexpected")}`);
+    } catch (error: unknown) {
+      deps.stderr("  " + describeSchedulerFailure(error, locale));
       return 1;
     }
   }
@@ -175,6 +209,14 @@ async function handleDaemonSubcommand(
     return 1;
   }
 
+  const logger =
+    deps.daemonLogger ??
+    new FileDaemonLogger({
+      filePath: resolveDaemonLogPath(deps.env),
+      clock: deps.clock,
+      secrets: [remote.apiToken],
+    });
+
   const client = new RemoteApiClient({
     baseUrl: remote.apiUrl,
     token: remote.apiToken,
@@ -182,6 +224,7 @@ async function handleDaemonSubcommand(
   });
   const storage = new RemoteStorage(client);
   const pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_DAEMON_POLL_INTERVAL_MS;
+  const pollSeconds = Math.max(1, Math.round(pollIntervalMs / 1000));
   const daemon = new NotificationDaemon({
     apiClient: client,
     storage,
@@ -189,19 +232,26 @@ async function handleDaemonSubcommand(
     notifier: deps.notifier ?? new NodeNotifierToastNotifier(),
     clock: deps.clock,
     pollIntervalMs,
+    onInfo: (msg) => {
+      logger.info(msg);
+    },
     onError: (msg) => {
+      logger.error(msg);
       deps.stderr(`  ${msg}`);
     },
   });
 
-  deps.stdout(
-    `  ${t(locale, "cli.daemon_started", { seconds: Math.max(1, Math.round(pollIntervalMs / 1000)) })}`,
-  );
+  const startedMsg = t(locale, "cli.daemon_started", { seconds: pollSeconds });
+  deps.stdout(`  ${startedMsg}`);
+  deps.stdout(`  ${t(locale, "cli.daemon_log_path", { path: logger.filePath })}`);
+  logger.info(`Daemon started (polling every ${String(pollSeconds)}s).`);
   await daemon.start();
   try {
     await (deps.waitForStopSignal ?? defaultWaitForStopSignal)();
   } finally {
     daemon.stop();
+    logger.info("Daemon stopped.");
+    await logger.flush();
   }
   return 0;
 }
@@ -231,6 +281,7 @@ export async function runCli(
       ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
       ...(deps.notifier !== undefined ? { notifier: deps.notifier } : {}),
       ...(deps.scheduler !== undefined ? { scheduler: deps.scheduler } : {}),
+      ...(deps.daemonLogger !== undefined ? { daemonLogger: deps.daemonLogger } : {}),
       ...(deps.pollIntervalMs !== undefined ? { pollIntervalMs: deps.pollIntervalMs } : {}),
       ...(deps.waitForStopSignal !== undefined
         ? { waitForStopSignal: deps.waitForStopSignal }

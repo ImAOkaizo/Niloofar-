@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {
   acknowledgeDeliveries,
   findDueNotifications,
@@ -13,11 +16,15 @@ import { describe, expect, it } from "vitest";
 import { runCli } from "../cliRunner.js";
 import { InMemoryConfigStore } from "../config.js";
 import { RemoteApiClient, type FetchLike } from "../remote/client.js";
+import { FileDaemonLogger, sanitizeDaemonLogText } from "./logger.js";
 import type { ToastNotifier } from "./notifier.js";
 import { NotificationDaemon, type DaemonApiClient } from "./runner.js";
 import {
   buildDaemonTaskCommand,
+  buildDaemonTaskXml,
+  buildHiddenLauncherScript,
   installDaemonTask,
+  isAccessDeniedError,
   resolveTsxImportUrl,
   uninstallDaemonTask,
 } from "./scheduler.js";
@@ -312,7 +319,7 @@ describe("RemoteApiClient due/ack endpoints", () => {
 });
 
 describe("Windows scheduler & CLI daemon subcommands", () => {
-  it("builds cwd-independent task commands without secrets and runs schtasks only on win32", async () => {
+  it("builds hidden battery-safe XML tasks without secrets and detects access denied", async () => {
     expect(buildDaemonTaskCommand("C:\\node.exe", "C:\\app\\dist\\main.js")).toBe(
       '"C:\\node.exe" "C:\\app\\dist\\main.js" daemon run',
     );
@@ -322,171 +329,262 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
       `"C:\\node.exe" --conditions=development --import "${tsxUrl}" "C:\\app\\src\\main.ts" daemon run`,
     );
 
-    const calls: { file: string; args: readonly string[] }[] = [];
-    const installRes = await installDaemonTask({
-      platform: "win32",
-      nodeExecPath: "C:\\node.exe",
-      entryScriptPath: "C:\\app\\dist\\main.js",
-      execCmd: (file, args) => {
-        calls.push({ file, args });
-        return Promise.resolve();
-      },
-    });
-    expect(installRes).toEqual({ ok: true, data: { taskName: "NiloofarDaemon" } });
-    expect(calls[0]).toEqual({
-      file: "schtasks.exe",
-      args: [
+    const vbs = buildHiddenLauncherScript('"C:\\node.exe" "C:\\app\\dist\\main.js" daemon run');
+    expect(vbs).toContain('CreateObject("WScript.Shell")');
+    expect(vbs).toContain(', 0, True');
+
+    const xml = buildDaemonTaskXml("C:\\Users\\owner\\.niloofar\\daemon-launch.vbs");
+    expect(xml).toContain("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
+    expect(xml).toContain("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>");
+    expect(xml).toContain("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>");
+    expect(xml).toContain("<Hidden>true</Hidden>");
+    expect(xml).toContain("<Command>wscript.exe</Command>");
+
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), "niloofar-sched-"));
+    try {
+      const launcherPath = path.join(tempDir, "daemon-launch.vbs");
+      const xmlPath = path.join(tempDir, "task.xml");
+      const calls: { file: string; args: readonly string[]; xmlBody?: string }[] = [];
+
+      const installRes = await installDaemonTask({
+        platform: "win32",
+        nodeExecPath: "C:\\node.exe",
+        entryScriptPath: "C:\\app\\dist\\main.js",
+        launcherPath,
+        xmlPath,
+        execCmd: async (file, args) => {
+          const capturedXml =
+            args.includes("/XML") && args[4] !== undefined
+              ? await readFile(args[4]).then((buf) => buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2).toString("utf16le") : "NOT-UTF16LE-BOM")
+              : undefined;
+          calls.push({
+            file,
+            args,
+            ...(capturedXml !== undefined ? { xmlBody: capturedXml } : {}),
+          });
+        },
+      });
+      expect(installRes).toEqual({ ok: true, data: { taskName: "NiloofarDaemon" } });
+      expect(calls[0]?.file).toBe("schtasks.exe");
+      expect(calls[0]?.args).toEqual([
         "/Create",
         "/TN",
         "NiloofarDaemon",
-        "/TR",
-        '"C:\\node.exe" "C:\\app\\dist\\main.js" daemon run',
-        "/SC",
-        "ONLOGON",
-        "/RL",
-        "LIMITED",
+        "/XML",
+        xmlPath,
         "/F",
-      ],
-    });
+      ]);
+      expect(calls[0]?.xmlBody).toContain("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
+      expect(calls[0]?.xmlBody).toContain("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>");
+      expect(await readFile(launcherPath, "utf8")).toContain("daemon run");
 
-    const uninstallRes = await uninstallDaemonTask({
-      platform: "win32",
-      execCmd: (file, args) => {
-        calls.push({ file, args });
-        return Promise.resolve();
-      },
-    });
-    expect(uninstallRes).toEqual({ ok: true, data: { taskName: "NiloofarDaemon" } });
-    expect(calls[1]).toEqual({
-      file: "schtasks.exe",
-      args: ["/Delete", "/TN", "NiloofarDaemon", "/F"],
-    });
+      const uninstallRes = await uninstallDaemonTask({
+        platform: "win32",
+        launcherPath,
+        execCmd: (file, args) => {
+          calls.push({ file, args });
+          return Promise.resolve();
+        },
+      });
+      expect(uninstallRes).toEqual({ ok: true, data: { taskName: "NiloofarDaemon" } });
+      expect(calls[1]).toEqual({
+        file: "schtasks.exe",
+        args: ["/Delete", "/TN", "NiloofarDaemon", "/F"],
+      });
+
+      expect(isAccessDeniedError(new Error("ERROR: Access is denied."))).toBe(true);
+      expect(isAccessDeniedError({ code: "EACCES", message: "permission denied" })).toBe(true);
+
+      const deniedInstall = await installDaemonTask({
+        platform: "win32",
+        nodeExecPath: "C:\\node.exe",
+        entryScriptPath: "C:\\app\\dist\\main.js",
+        launcherPath,
+        xmlPath,
+        execCmd: () => Promise.reject(new Error("ERROR: Access is denied.")),
+      });
+      expect(deniedInstall).toEqual(err("cli.daemon_access_denied"));
+
+      const deniedUninstall = await uninstallDaemonTask({
+        platform: "win32",
+        launcherPath,
+        execCmd: () =>
+          Promise.reject(Object.assign(new Error("Command failed"), { code: 5, stderr: "Access is denied." })),
+      });
+      expect(deniedUninstall).toEqual(err("cli.daemon_access_denied"));
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
 
     expect(await installDaemonTask({ platform: "linux" })).toEqual(err("err.unexpected"));
     expect(await uninstallDaemonTask({ platform: "linux" })).toEqual(err("err.unexpected"));
   });
 
-  it("handles daemon install, uninstall, run, and usage errors in runCli", async () => {
-    const emptyOut: string[] = [];
-    const emptyErr: string[] = [];
-    expect(
-      await runCli(["daemon", "install"], {
-        configStore: new InMemoryConfigStore({ langCli: "en" }),
-        env: {},
-        stdout: (l) => emptyOut.push(l),
-        stderr: (l) => emptyErr.push(l),
-      }),
-    ).toBe(1);
-    expect(emptyErr.join("\n")).toContain("Remote API is not configured");
+  it("handles daemon install, access-denied error, uninstall, run with secret-free log, and usage errors in runCli", async () => {
+    const tempHome = await mkdtemp(path.join(os.tmpdir(), "niloofar-cli-home-"));
+    try {
+      const emptyOut: string[] = [];
+      const emptyErr: string[] = [];
+      expect(
+        await runCli(["daemon", "install"], {
+          configStore: new InMemoryConfigStore({ langCli: "en" }),
+          env: { NILOOFAR_HOME: tempHome },
+          stdout: (l) => emptyOut.push(l),
+          stderr: (l) => emptyErr.push(l),
+        }),
+      ).toBe(1);
+      expect(emptyErr.join("\n")).toContain("Remote API is not configured");
 
-    const installedOut: string[] = [];
-    const schCalls: string[] = [];
-    const configured = new InMemoryConfigStore({
-      langCli: "en",
-      apiUrl: "https://worker.example",
-      apiToken: "secret-tok",
-    });
+      const installedOut: string[] = [];
+      const schCalls: string[] = [];
+      const configured = new InMemoryConfigStore({
+        langCli: "en",
+        apiUrl: "https://worker.example",
+        apiToken: "secret-tok",
+      });
 
-    expect(
-      await runCli(["daemon", "install"], {
-        configStore: configured,
-        env: {},
-        stdout: (l) => installedOut.push(l),
-        stderr: (l) => emptyErr.push(l),
-        scheduler: {
-          platform: "win32",
-          nodeExecPath: "C:\\node.exe",
-          entryScriptPath: "C:\\app\\dist\\main.js",
-          execCmd: (file, args) => {
-            schCalls.push(`${file} ${args.join(" ")}`);
-            return Promise.resolve();
+      expect(
+        await runCli(["daemon", "install"], {
+          configStore: configured,
+          env: { NILOOFAR_HOME: tempHome },
+          stdout: (l) => installedOut.push(l),
+          stderr: (l) => emptyErr.push(l),
+          scheduler: {
+            platform: "win32",
+            nodeExecPath: "C:\\node.exe",
+            entryScriptPath: "C:\\app\\dist\\main.js",
+            execCmd: (file, args) => {
+              schCalls.push(`${file} ${args.join(" ")}`);
+              return Promise.resolve();
+            },
           },
-        },
-      }),
-    ).toBe(0);
-    expect(installedOut.join("\n")).toContain('Windows startup task "NiloofarDaemon" installed.');
-    expect(schCalls.join("\n")).not.toContain("secret-tok");
+        }),
+      ).toBe(0);
+      expect(installedOut.join("\n")).toContain('Windows startup task "NiloofarDaemon" installed.');
+      expect(schCalls.join("\n")).not.toContain("secret-tok");
 
-    const uninstalledOut: string[] = [];
-    expect(
-      await runCli(["daemon", "uninstall"], {
+      const deniedErr: string[] = [];
+      expect(
+        await runCli(["daemon", "install"], {
+          configStore: configured,
+          env: { NILOOFAR_HOME: tempHome },
+          stdout: () => undefined,
+          stderr: (l) => deniedErr.push(l),
+          scheduler: {
+            platform: "win32",
+            nodeExecPath: "C:\\node.exe",
+            entryScriptPath: "C:\\app\\dist\\main.js",
+            execCmd: () => Promise.reject(new Error("ERROR: Access is denied.")),
+          },
+        }),
+      ).toBe(1);
+      expect(deniedErr.join("\n")).toContain("Run as Administrator");
+
+      const uninstalledOut: string[] = [];
+      expect(
+        await runCli(["daemon", "uninstall"], {
+          configStore: configured,
+          env: { NILOOFAR_HOME: tempHome },
+          stdout: (l) => uninstalledOut.push(l),
+          stderr: (l) => emptyErr.push(l),
+          scheduler: {
+            platform: "win32",
+            execCmd: () => Promise.resolve(),
+          },
+        }),
+      ).toBe(0);
+      expect(uninstalledOut.join("\n")).toContain('Windows startup task "NiloofarDaemon" removed.');
+
+      const runOut: string[] = [];
+      const runErr: string[] = [];
+      const notifier = new FakeToastNotifier();
+      let ackedBody = "";
+      const dueItem: DueNotification = {
+        reminderId: 5,
+        name: "Stretch",
+        dueAt: "2026-12-10T09:00:00.000Z",
+        scheduledAt: "2026-12-10T09:00:00.000Z",
+        kind: "due",
+        channel: "windows",
+        leadMin: 0,
+        missed24h: false,
+      };
+
+      const runCode = await runCli(["daemon", "run"], {
         configStore: configured,
-        env: {},
-        stdout: (l) => uninstalledOut.push(l),
-        stderr: (l) => emptyErr.push(l),
-        scheduler: {
-          platform: "win32",
-          execCmd: () => Promise.resolve(),
+        env: { NILOOFAR_HOME: tempHome },
+        clock: new MutableClock(Date.parse("2026-12-10T09:05:00.000Z")),
+        notifier,
+        pollIntervalMs: 60_000,
+        stdout: (l) => runOut.push(l),
+        stderr: (l) => runErr.push(l),
+        waitForStopSignal: () => Promise.resolve(),
+        fetchImpl: (url, init) => {
+          if (url.endsWith("/api/settings")) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  ok: true,
+                  data: { calendar: "gregorian", tz: "UTC", channels: "windows" },
+                }),
+                { status: 200 },
+              ),
+            );
+          }
+          if (url.endsWith("/api/due?channel=windows")) {
+            return Promise.resolve(
+              new Response(JSON.stringify({ ok: true, data: [dueItem] }), { status: 200 }),
+            );
+          }
+          if (url.endsWith("/api/ack")) {
+            ackedBody = typeof init?.body === "string" ? init.body : "";
+            return Promise.resolve(
+              new Response(JSON.stringify({ ok: true, data: { acknowledged: 1 } }), { status: 200 }),
+            );
+          }
+          return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 404 }));
         },
-      }),
-    ).toBe(0);
-    expect(uninstalledOut.join("\n")).toContain('Windows startup task "NiloofarDaemon" removed.');
+      });
+      expect(runCode).toBe(0);
+      expect(runErr).toEqual([]);
+      expect(runOut.join("\n")).toContain("Daemon started (polling every 60s)");
+      expect(runOut.join("\n")).toContain("daemon.log");
+      expect(notifier.calls).toHaveLength(1);
+      expect(notifier.calls[0]?.message).toContain("Missed reminder: Stretch");
+      expect(ackedBody).toContain('"reminderId":5');
 
-    const runOut: string[] = [];
-    const runErr: string[] = [];
-    const notifier = new FakeToastNotifier();
-    let ackedBody = "";
-    const dueItem: DueNotification = {
-      reminderId: 5,
-      name: "Stretch",
-      dueAt: "2026-12-10T09:00:00.000Z",
-      scheduledAt: "2026-12-10T09:00:00.000Z",
-      kind: "due",
-      channel: "windows",
-      leadMin: 0,
-      missed24h: false,
-    };
+      const logContent = await readFile(path.join(tempHome, "daemon.log"), "utf8");
+      expect(logContent).toContain("Daemon started (polling every 60s).");
+      expect(logContent).toContain("Startup poll delivered 1 toast");
+      expect(logContent).toContain("Daemon stopped.");
+      expect(logContent).not.toContain("secret-tok");
 
-    const runCode = await runCli(["daemon", "run"], {
-      configStore: configured,
-      env: {},
-      clock: new MutableClock(Date.parse("2026-12-10T09:05:00.000Z")),
-      notifier,
-      pollIntervalMs: 60_000,
-      stdout: (l) => runOut.push(l),
-      stderr: (l) => runErr.push(l),
-      waitForStopSignal: () => Promise.resolve(),
-      fetchImpl: (url, init) => {
-        if (url.endsWith("/api/settings")) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                ok: true,
-                data: { calendar: "gregorian", tz: "UTC", channels: "windows" },
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.endsWith("/api/due?channel=windows")) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ ok: true, data: [dueItem] }), { status: 200 }),
-          );
-        }
-        if (url.endsWith("/api/ack")) {
-          ackedBody = typeof init?.body === "string" ? init.body : "";
-          return Promise.resolve(
-            new Response(JSON.stringify({ ok: true, data: { acknowledged: 1 } }), { status: 200 }),
-          );
-        }
-        return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 404 }));
-      },
-    });
-    expect(runCode).toBe(0);
-    expect(runErr).toEqual([]);
-    expect(runOut.join("\n")).toContain("Daemon started (polling every 60s)");
-    expect(notifier.calls).toHaveLength(1);
-    expect(notifier.calls[0]?.message).toContain("Missed reminder: Stretch");
-    expect(ackedBody).toContain('"reminderId":5');
+      expect(
+        sanitizeDaemonLogText("Auth Bearer my-tok with token=secret-tok", ["secret-tok"]),
+      ).toBe("Auth Bearer [REDACTED] with token=[REDACTED]");
 
-    const badErr: string[] = [];
-    expect(
-      await runCli(["daemon", "unknown"], {
-        configStore: configured,
-        env: {},
-        stderr: (l) => badErr.push(l),
-      }),
-    ).toBe(1);
-    expect(badErr.join("\n")).toContain("Usage: daemon run | daemon install | daemon uninstall");
+      const extraLogger = new FileDaemonLogger({
+        filePath: path.join(tempHome, "redacted.log"),
+        secrets: ["secret-tok"],
+      });
+      extraLogger.error("Failed using Bearer abc.def and secret-tok");
+      await extraLogger.flush();
+      const redactedLog = await readFile(extraLogger.filePath, "utf8");
+      expect(redactedLog).not.toContain("secret-tok");
+      expect(redactedLog).not.toContain("abc.def");
+      expect(redactedLog).toContain("[REDACTED]");
+
+      const badErr: string[] = [];
+      expect(
+        await runCli(["daemon", "unknown"], {
+          configStore: configured,
+          env: { NILOOFAR_HOME: tempHome },
+          stderr: (l) => badErr.push(l),
+        }),
+      ).toBe(1);
+      expect(badErr.join("\n")).toContain("Usage: daemon run | daemon install | daemon uninstall");
+    } finally {
+      await rm(tempHome, { recursive: true, force: true });
+    }
   });
 });

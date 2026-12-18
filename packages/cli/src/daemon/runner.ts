@@ -42,6 +42,7 @@ export interface NotificationDaemonOptions {
   notifier: ToastNotifier;
   clock: Clock;
   pollIntervalMs?: number;
+  onInfo?: (message: string) => void;
   onError?: (message: string) => void;
 }
 
@@ -88,6 +89,7 @@ export class NotificationDaemon {
   private readonly notifier: ToastNotifier;
   private readonly clock: Clock;
   readonly pollIntervalMs: number;
+  private readonly onInfo: (message: string) => void;
   private readonly onError: (message: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private polling = false;
@@ -99,6 +101,7 @@ export class NotificationDaemon {
     this.notifier = options.notifier;
     this.clock = options.clock;
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_DAEMON_POLL_INTERVAL_MS;
+    this.onInfo = options.onInfo ?? (() => undefined);
     this.onError = options.onError ?? (() => undefined);
   }
 
@@ -167,6 +170,9 @@ export class NotificationDaemon {
         this.onError(t(locale, "cli.daemon_poll_error", { code: ackRes.code }));
         return { fetched: items.length, toasted: 1, acked: 0 };
       }
+      this.onInfo(
+        `Startup poll delivered 1 toast (${String(items.length)} item(s), ${String(ackRes.data.acknowledged)} acked).`,
+      );
       return { fetched: items.length, toasted: 1, acked: ackRes.data.acknowledged };
     }
 
@@ -202,6 +208,9 @@ export class NotificationDaemon {
       return { fetched: items.length, toasted, acked: 0 };
     }
 
+    this.onInfo(
+      `Delivered ${String(toasted)} toast(s), acknowledged ${String(ackRes.data.acknowledged)} item(s).`,
+    );
     return {
       fetched: items.length,
       toasted,

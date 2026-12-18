@@ -111,6 +111,8 @@
   "cli.daemon_windows_only": "Daemon autostart install/uninstall is only supported on Windows.",
   "cli.daemon_toast_title": "Niloofar",
   "cli.daemon_poll_error": "Daemon poll error ({code}); retrying on next tick.",
+  "cli.daemon_access_denied": "Access denied while modifying the Windows startup task. Re-run this command in an elevated (Run as Administrator) terminal.",
+  "cli.daemon_log_path": "Daemon log: {path}",
 
   "tg.welcome": "Hello! I am Niloofar. Choose an action or type a command.",
   "tg.choose_type": "What would you like to create?",
