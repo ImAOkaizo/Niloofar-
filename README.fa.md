@@ -1,6 +1,6 @@
 # نیلوفر ۲.۰ (Niloofar 2.0)
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/ImAOkaizo/Niloofar-/actions/workflows/ci.yml/badge.svg)](https://github.com/ImAOkaizo/Niloofar-/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [English README](README.md)
@@ -70,8 +70,8 @@ flowchart LR
 ### ۱. دریافت کد و نصب وابستگی‌ها
 
 ```bash
-git clone https://github.com/OWNER/REPO.git
-cd REPO
+git clone https://github.com/ImAOkaizo/Niloofar-.git
+cd Niloofar-
 pnpm install
 ```
 
