@@ -23,6 +23,8 @@ export interface Storage {
   updateReminder(id: number, patch: UpdateReminderPatch, nowIso: string): Promise<Reminder | null>;
   deleteReminder(id: number): Promise<boolean>;
   deleteAllReminders(): Promise<number>;
+  /** Delete reminders due before `cutoffIso` (ISO-8601 UTC) together with their deliveries; returns how many were removed. */
+  deleteRemindersDueBefore(cutoffIso: string): Promise<number>;
 
   getSetting(key: SettingKey): Promise<string | null>;
   setSetting(key: SettingKey, value: string): Promise<void>;

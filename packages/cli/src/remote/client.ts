@@ -236,6 +236,13 @@ export class RemoteStorage implements Storage {
     return unwrapOrThrow(await this.client.request<number>("DELETE", "/api/reminders"));
   }
 
+  /** Cleanup runs on the Worker's daily cron, never from the CLI. */
+  deleteRemindersDueBefore(_cutoffIso: string): Promise<number> {
+    return Promise.reject(
+      new Error("deleteRemindersDueBefore is not supported by the remote CLI client."),
+    );
+  }
+
   /** Fetch one shared setting from `/api/settings/:key`. */
   async getSetting(key: SettingKey): Promise<string | null> {
     return unwrapOrThrow(

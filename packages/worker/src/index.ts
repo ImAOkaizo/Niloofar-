@@ -1,5 +1,11 @@
 import { authorizeBearerRequest, constantTimeEqual, type AuthCheckResult } from "./auth.js";
-import { handleWorkerScheduled, type CronRunSummary, type WorkerScheduledDeps } from "./cron.js";
+import {
+  DAILY_CLEANUP_CRON,
+  handleDailyCleanup,
+  handleWorkerScheduled,
+  type CronRunSummary,
+  type WorkerScheduledDeps,
+} from "./cron.js";
 import type {
   D1DatabaseLike,
   D1MetaLike,
@@ -44,7 +50,12 @@ const worker = {
     _ctx: ExecutionContextLike,
   ): Promise<void> {
     const scheduledMs = Number.isFinite(event.scheduledTime) ? event.scheduledTime : Date.now();
-    await handleWorkerScheduled(env, { now: () => new Date(scheduledMs) });
+    const clock = { now: () => new Date(scheduledMs) };
+    if (event.cron === DAILY_CLEANUP_CRON) {
+      await handleDailyCleanup(env, clock);
+      return;
+    }
+    await handleWorkerScheduled(env, clock);
   },
 };
 
@@ -59,6 +70,7 @@ export {
   getTelegramStatus,
   handleTelegramWebhook,
   handleWorkerRequest,
+  handleDailyCleanup,
   handleWorkerScheduled,
   setupTelegramBot,
   TelegramBotHandler,

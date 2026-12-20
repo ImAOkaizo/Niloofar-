@@ -188,17 +188,19 @@ export class DevFileStorage implements Storage {
     const existed = this.reminders.delete(id);
     if (existed) {
       this.removeDeliveriesForReminder(id);
+      this.restartNumberingIfEmpty();
       await this.flush();
     }
     return existed;
   }
 
-  /** Delete all reminders and delivery records without resetting `nextId`. */
+  /** Delete all reminders and delivery records, then restart numbering at 1. */
   async deleteAllReminders(): Promise<number> {
     await this.ensureLoaded();
     const count = this.reminders.size;
     this.reminders.clear();
     this.deliveries.clear();
+    this.nextId = 1;
     await this.flush();
     return count;
   }
@@ -281,6 +283,31 @@ export class DevFileStorage implements Storage {
     await this.ensureLoaded();
     if (this.sessions.delete(chatId)) {
       await this.flush();
+    }
+  }
+
+  /** Delete reminders due before `cutoffIso` together with their deliveries. */
+  async deleteRemindersDueBefore(cutoffIso: string): Promise<number> {
+    await this.ensureLoaded();
+    const cutoffMs = Date.parse(cutoffIso);
+    let count = 0;
+    for (const [id, reminder] of this.reminders.entries()) {
+      if (Date.parse(reminder.dueAt) < cutoffMs) {
+        this.reminders.delete(id);
+        this.removeDeliveriesForReminder(id);
+        count += 1;
+      }
+    }
+    this.restartNumberingIfEmpty();
+    if (count > 0) {
+      await this.flush();
+    }
+    return count;
+  }
+
+  private restartNumberingIfEmpty(): void {
+    if (this.reminders.size === 0) {
+      this.nextId = 1;
     }
   }
 

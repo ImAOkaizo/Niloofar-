@@ -29,7 +29,7 @@ export class InMemoryStorage implements Storage {
   private readonly settings = new Map<SettingKey, string>();
   private readonly deliveries = new Map<string, DeliveryRecord>();
   private readonly sessions = new Map<string, SessionRecord>();
-  // Monotonic per-owner ID counter; never decremented or reset on delete/deleteAll.
+  // Monotonic ID counter; restarts at 1 only when no reminders remain.
   private nextId = 1;
 
   /** Create and persist a new reminder with a strictly monotonic ID. */
@@ -82,15 +82,17 @@ export class InMemoryStorage implements Storage {
     const existed = this.reminders.delete(id);
     if (existed) {
       this.removeDeliveriesForReminder(id);
+      this.restartNumberingIfEmpty();
     }
     return Promise.resolve(existed);
   }
 
-  /** Delete all reminders and delivery records without resetting the ID sequence. */
+  /** Delete all reminders and delivery records, then restart numbering at 1. */
   deleteAllReminders(): Promise<number> {
     const count = this.reminders.size;
     this.reminders.clear();
     this.deliveries.clear();
+    this.nextId = 1;
     return Promise.resolve(count);
   }
 
@@ -162,6 +164,27 @@ export class InMemoryStorage implements Storage {
   deleteSession(chatId: string): Promise<void> {
     this.sessions.delete(chatId);
     return Promise.resolve();
+  }
+
+  /** Delete reminders due before `cutoffIso` together with their deliveries. */
+  deleteRemindersDueBefore(cutoffIso: string): Promise<number> {
+    const cutoffMs = Date.parse(cutoffIso);
+    let count = 0;
+    for (const [id, reminder] of this.reminders.entries()) {
+      if (Date.parse(reminder.dueAt) < cutoffMs) {
+        this.reminders.delete(id);
+        this.removeDeliveriesForReminder(id);
+        count += 1;
+      }
+    }
+    this.restartNumberingIfEmpty();
+    return Promise.resolve(count);
+  }
+
+  private restartNumberingIfEmpty(): void {
+    if (this.reminders.size === 0) {
+      this.nextId = 1;
+    }
   }
 
   private removeDeliveriesForReminder(reminderId: number): void {

@@ -272,6 +272,7 @@ describe("TelegramBotHandler", () => {
       updateReminder: (id, patch, nowIso) => storage.updateReminder(id, patch, nowIso),
       deleteReminder: (id) => storage.deleteReminder(id),
       deleteAllReminders: () => storage.deleteAllReminders(),
+      deleteRemindersDueBefore: (cutoffIso) => storage.deleteRemindersDueBefore(cutoffIso),
       getSetting: (key) => storage.getSetting(key),
       setSetting: (key, value) => storage.setSetting(key, value),
       getAllSettings: () => {

@@ -282,7 +282,7 @@ describe("CliApp", () => {
 });
 
 describe("FileConfigStore and DevFileStorage (DEV-ONLY)", () => {
-  it("persists CLI language config and monotonic reminder IDs across instances", async () => {
+  it("persists CLI language config and reminder numbering across instances", async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), "niloofar-cli-test-"));
     try {
       const configPath = path.join(tmpDir, "config.json");
@@ -301,14 +301,28 @@ describe("FileConfigStore and DevFileStorage (DEV-ONLY)", () => {
         "2026-12-10T09:00:00.000Z",
       );
       expect(created1.id).toBe(1);
-      await store1.deleteAllReminders();
+      const kept = await store1.createReminder(
+        { name: "Kept", dueAt: "2026-12-15T15:30:00.000Z", leadMin: null },
+        "2026-12-10T09:02:00.000Z",
+      );
+      expect(kept.id).toBe(2);
+      expect(await store1.deleteReminder(1)).toBe(true);
 
       const store2 = new DevFileStorage(dataPath);
       const created2 = await store2.createReminder(
         { name: "Second", dueAt: "2026-12-16T14:30:00.000Z", leadMin: 15 },
         "2026-12-10T09:05:00.000Z",
       );
-      expect(created2.id).toBe(2);
+      expect(created2.id).toBe(3);
+
+      // Deleting everything restarts numbering at 1, and that also persists across instances.
+      await store2.deleteAllReminders();
+      const store3 = new DevFileStorage(dataPath);
+      const created3 = await store3.createReminder(
+        { name: "Third", dueAt: "2026-12-17T14:30:00.000Z", leadMin: null },
+        "2026-12-10T09:10:00.000Z",
+      );
+      expect(created3.id).toBe(1);
     } finally {
       await rm(tmpDir, { recursive: true, force: true });
     }

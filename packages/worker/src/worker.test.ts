@@ -250,6 +250,16 @@ class FakeD1Database implements D1DatabaseLike {
       return { results: [], success: true, meta: { changes: existed ? 1 : 0 } };
     }
 
+    if (
+      normalized ===
+      "DELETE FROM sqlite_sequence WHERE name = 'reminders' AND NOT EXISTS (SELECT 1 FROM reminders)"
+    ) {
+      if (this.reminders.size === 0) {
+        this.nextId = 1;
+      }
+      return { results: [], success: true, meta: { changes: 0 } };
+    }
+
     throw new Error(`Unsupported run() SQL: ${normalized}`);
   }
 }
@@ -373,7 +383,7 @@ describe("D1Storage", () => {
       { name: "Third", dueAt: "2026-12-16T08:00:00.000Z" },
       "2026-12-10T09:10:00.000Z",
     );
-    expect(third.id).toBe(3);
+    expect(third.id).toBe(1);
 
     await storage.setSetting("pre", "15");
     expect(await storage.getSetting("pre")).toBe("15");
@@ -477,7 +487,7 @@ describe("Worker REST API", () => {
     expect(delAllRes.status).toBe(200);
     expect(await delAllRes.json()).toEqual({ ok: true, data: 1 });
 
-    // Next created reminder receives ID 2 (IDs are never reused).
+    // After deleting everything, numbering restarts at 1.
     const afterAllRes = await handleWorkerRequest(
       makeRequest("/api/reminders", {
         method: "POST",
@@ -491,7 +501,7 @@ describe("Worker REST API", () => {
     const afterAllJson = (await afterAllRes.json()) as Result<Reminder>;
     expect(afterAllJson.ok).toBe(true);
     if (afterAllJson.ok) {
-      expect(afterAllJson.data.id).toBe(2);
+      expect(afterAllJson.data.id).toBe(1);
       expect(afterAllJson.data.name).toBe("after all");
     }
   });

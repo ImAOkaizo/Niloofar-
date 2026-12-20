@@ -55,7 +55,7 @@ Because `"default"` points to compiled output, **`pnpm --filter @niloofar/core b
 
 ## D1 Schema (`packages/worker/migrations/0001_init.sql`)
 
-- **`reminders`**: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `name`, `due_at` (UTC ISO-8601), `lead_min` (`INTEGER NULL`), `created_at`, `updated_at`. `AUTOINCREMENT` ensures IDs are never reused or renumbered after deletions.
+- **`reminders`**: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `name`, `due_at` (UTC ISO-8601), `lead_min` (`INTEGER NULL`), `created_at`, `updated_at`. `AUTOINCREMENT` keeps IDs stable (never reused or renumbered) while any reminder exists; numbering restarts at 1 once the table is empty. A daily cron removes reminders that finished more than 7 days ago.
 - **`settings`**: `key TEXT PRIMARY KEY`, `value` — stores `lang.cli`, `lang.tg`, `pre`, `calendar`, `tz`, `channels`.
 - **`deliveries`**: `(reminder_id, kind ['pre'|'due'], channel ['telegram'|'windows'], delivered_at)` with `PRIMARY KEY (reminder_id, kind, channel)`.
 - **`sessions`**: `(chat_id TEXT PRIMARY KEY, state TEXT JSON, expires_at TEXT)` — persists stateless Telegram multi-step flows for 15 minutes.

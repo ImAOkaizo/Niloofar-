@@ -7,6 +7,6 @@ binding = "DB"
 database_name = "niloofar-db"
 database_id = "d9de0b20-5bd1-4ff4-8a00-05c1e8a68f86"
 
-# Cron trigger (every minute) sends scheduled Telegram reminder notifications (Milestone 7):
+# Cron triggers: every minute sends Telegram reminder notifications (Milestone 7); 03:00 UTC daily removes reminders finished more than 7 days ago (Milestone 9):
 [triggers]
-crons = ["* * * * *"]
+crons = ["* * * * *", "0 3 * * *"]

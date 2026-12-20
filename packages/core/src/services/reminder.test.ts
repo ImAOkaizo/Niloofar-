@@ -89,7 +89,7 @@ describe("LocalReminderService with InMemoryStorage", () => {
     expect((await storage.listReminders()).map((r) => r.name)).toEqual(["soon", "later"]);
   });
 
-  it("never reuses or renumbers IDs after delete or deleteAll", async () => {
+  it("keeps IDs stable while reminders exist and restarts at #1 once all are deleted", async () => {
     const { service } = makeHarness();
 
     const r1 = await service.create({ name: "one", dueAt: "2026-12-15T11:00:00.000Z" });
@@ -105,7 +105,7 @@ describe("LocalReminderService with InMemoryStorage", () => {
     expect(await service.list()).toEqual({ ok: true, data: [] });
 
     const r4 = await service.create({ name: "four", dueAt: "2026-12-15T14:00:00.000Z" });
-    expect(r4.ok && r4.data.id).toBe(4);
+    expect(r4.ok && r4.data.id).toBe(1);
   });
 
   it("updates only the fields present in patch and leaves others untouched", async () => {

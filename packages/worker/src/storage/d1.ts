@@ -151,15 +151,49 @@ export class D1Storage implements Storage {
     const deleted = (result.meta.changes ?? 0) > 0;
     if (deleted) {
       await this.clearDeliveriesForReminder(id);
+      await this.resetReminderNumberingIfEmpty();
     }
     return deleted;
   }
 
-  /** Delete all reminders and delivery records without touching sqlite_sequence. */
+  /** Delete all reminders and delivery records, then restart numbering at 1. */
   async deleteAllReminders(): Promise<number> {
     const result = await this.db.prepare("DELETE FROM reminders").run();
     await this.db.prepare("DELETE FROM deliveries").run();
+    await this.resetReminderNumberingIfEmpty();
     return result.meta.changes ?? 0;
+  }
+
+  /** Delete reminders due before `cutoffIso` and their deliveries in a constant number of queries. */
+  async deleteRemindersDueBefore(cutoffIso: string): Promise<number> {
+    await this.db
+      .prepare(
+        "DELETE FROM deliveries WHERE reminder_id IN (SELECT id FROM reminders WHERE due_at < ?)",
+      )
+      .bind(cutoffIso)
+      .run();
+    const result = await this.db
+      .prepare("DELETE FROM reminders WHERE due_at < ?")
+      .bind(cutoffIso)
+      .run();
+    const deleted = result.meta.changes ?? 0;
+    if (deleted > 0) {
+      await this.resetReminderNumberingIfEmpty();
+    }
+    return deleted;
+  }
+
+  /** Restart AUTOINCREMENT numbering at 1, but only when the reminders table is empty. */
+  private async resetReminderNumberingIfEmpty(): Promise<void> {
+    try {
+      await this.db
+        .prepare(
+          "DELETE FROM sqlite_sequence WHERE name = 'reminders' AND NOT EXISTS (SELECT 1 FROM reminders)",
+        )
+        .run();
+    } catch {
+      // Best effort: if D1 refuses to touch sqlite_sequence, numbering simply keeps counting.
+    }
   }
 
   /** Read a single setting by key. */

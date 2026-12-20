@@ -99,3 +99,19 @@ export async function handleWorkerScheduled(
     failed,
   };
 }
+
+/** Cron expression of the daily cleanup trigger (03:00 UTC); must match wrangler.toml. */
+export const DAILY_CLEANUP_CRON = "0 3 * * *";
+
+/** Reminders whose due time is older than this many days are removed by the daily cleanup. */
+export const FINISHED_REMINDER_RETENTION_DAYS = 7;
+
+/** Delete reminders that finished more than a week ago (constant number of D1 queries). */
+export async function handleDailyCleanup(
+  env: WorkerEnv,
+  clock: Clock = systemClock,
+): Promise<number> {
+  const storage = new D1Storage(env.DB);
+  const cutoffMs = clock.now().getTime() - FINISHED_REMINDER_RETENTION_DAYS * 24 * 60 * 60_000;
+  return storage.deleteRemindersDueBefore(new Date(cutoffMs).toISOString());
+}
