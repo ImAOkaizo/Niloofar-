@@ -93,7 +93,8 @@ export function resolveEditReminderPatch(
     const dateRaw =
       flags.date ?? `${String(current.year)} ${String(current.month)} ${String(current.day)}`;
     const timeRaw =
-      flags.time ?? `${String(current.hour).padStart(2, "0")}:${String(current.minute).padStart(2, "0")}`;
+      flags.time ??
+      `${String(current.hour).padStart(2, "0")}:${String(current.minute).padStart(2, "0")}`;
     const dueRes = resolveDueAt(dateRaw, timeRaw, options);
     if (!dueRes.ok) {
       return dueRes;

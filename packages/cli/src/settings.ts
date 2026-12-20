@@ -155,8 +155,7 @@ export async function loadCliSettings(
       ? (parseCalendarInput(raw.calendar) ?? DEFAULT_CALENDAR)
       : DEFAULT_CALENDAR;
 
-  const tz =
-    raw.tz !== undefined && isValidTimeZone(raw.tz) ? raw.tz.trim() : DEFAULT_TIMEZONE;
+  const tz = raw.tz !== undefined && isValidTimeZone(raw.tz) ? raw.tz.trim() : DEFAULT_TIMEZONE;
 
   const channels = parseStoredChannels(raw.channels);
 

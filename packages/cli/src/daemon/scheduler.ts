@@ -202,10 +202,7 @@ export async function installDaemonTask(
 
   const xmlPath =
     options.xmlPath ??
-    path.join(
-      os.tmpdir(),
-      `niloofar-daemon-${String(process.pid)}-${String(Date.now())}.xml`,
-    );
+    path.join(os.tmpdir(), `niloofar-daemon-${String(process.pid)}-${String(Date.now())}.xml`);
   await mkdir(path.dirname(xmlPath), { recursive: true });
   await writeFile(
     xmlPath,

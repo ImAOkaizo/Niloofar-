@@ -20,11 +20,7 @@ export interface Storage {
   createReminder(input: CreateReminderInput, nowIso: string): Promise<Reminder>;
   listReminders(): Promise<Reminder[]>;
   getReminder(id: number): Promise<Reminder | null>;
-  updateReminder(
-    id: number,
-    patch: UpdateReminderPatch,
-    nowIso: string,
-  ): Promise<Reminder | null>;
+  updateReminder(id: number, patch: UpdateReminderPatch, nowIso: string): Promise<Reminder | null>;
   deleteReminder(id: number): Promise<boolean>;
   deleteAllReminders(): Promise<number>;
 

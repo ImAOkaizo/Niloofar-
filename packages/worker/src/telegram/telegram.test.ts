@@ -1,9 +1,4 @@
-import {
-  InMemoryStorage,
-  LocalReminderService,
-  type Clock,
-  type Storage,
-} from "@niloofar/core";
+import { InMemoryStorage, LocalReminderService, type Clock, type Storage } from "@niloofar/core";
 import { describe, expect, it, vi } from "vitest";
 import { FetchTelegramApi } from "./api.js";
 import { TelegramBotHandler } from "./handler.js";
@@ -61,7 +56,9 @@ class MockTelegramApi implements TelegramApi {
       for (const btn of row) {
         const bytes = encoder.encode(btn.callback_data).length;
         if (bytes > 64) {
-          throw new Error(`callback_data exceeds 64 bytes (${String(bytes)}): ${btn.callback_data}`);
+          throw new Error(
+            `callback_data exceeds 64 bytes (${String(bytes)}): ${btn.callback_data}`,
+          );
         }
       }
     }

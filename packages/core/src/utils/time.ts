@@ -123,7 +123,8 @@ export function parseDateInput(
   }
 
   const rawYear = Number(yearRaw);
-  const year = yearRaw.length === 2 ? (calendar === "jalali" ? 1400 + rawYear : 2000 + rawYear) : rawYear;
+  const year =
+    yearRaw.length === 2 ? (calendar === "jalali" ? 1400 + rawYear : 2000 + rawYear) : rawYear;
   const month = Number(monthRaw);
   const day = Number(dayRaw);
 
@@ -199,7 +200,15 @@ function getZonedParts(date: Date, tz: string): ZonedParts {
 }
 
 function partsAsUtcMs(parts: ZonedParts): number {
-  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, 0);
+  return Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+    0,
+  );
 }
 
 /** Convert a validated local calendar date and time in `tz` into a UTC ISO-8601 string. */
@@ -272,8 +281,7 @@ export function utcIsoToLocalDateTime(
   };
 }
 
-const ISO_UTC_OR_OFFSET_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_UTC_OR_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** Validate an ISO-8601 timestamp string, normalize it to UTC ISO, and reject past moments. */
 export function validateDueAtIso(dueAt: string, now: Date): Result<string> {

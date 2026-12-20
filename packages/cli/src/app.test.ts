@@ -1,12 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  InMemoryStorage,
-  LocalReminderService,
-  type Clock,
-  type Storage,
-} from "@niloofar/core";
+import { InMemoryStorage, LocalReminderService, type Clock, type Storage } from "@niloofar/core";
 import { describe, expect, it } from "vitest";
 import { CliApp } from "./app.js";
 import { FileConfigStore, InMemoryConfigStore, type ConfigStore } from "./config.js";
@@ -134,7 +129,9 @@ describe("CliApp", () => {
 
     const savedConfig = await configStore.load();
     expect(savedConfig.langCli).toBe("fgl");
-    expect(firstRun.io.lines.filter((line) => line.includes("Salam! Man Niloofar hastam."))).toHaveLength(1);
+    expect(
+      firstRun.io.lines.filter((line) => line.includes("Salam! Man Niloofar hastam.")),
+    ).toHaveLength(1);
 
     const secondRun = createHarness(["/list rem", "/exit"], { storage, configStore, clock });
     await secondRun.app.run();

@@ -186,7 +186,11 @@ function parseTypedCommand(
     if (!idResult.ok) {
       return idResult;
     }
-    return ok({ kind: "del", itemType: itemTypeDef.type, target: { mode: "one", id: idResult.data } });
+    return ok({
+      kind: "del",
+      itemType: itemTypeDef.type,
+      target: { mode: "one", id: idResult.data },
+    });
   }
 
   if (verb === "edit") {

@@ -185,12 +185,14 @@ describe("LocalReminderService with InMemoryStorage", () => {
   it("rejects past moments on create and update", async () => {
     const { service } = makeHarness("2026-12-15T10:00:00.000Z");
 
-    expect(
-      await service.create({ name: "late", dueAt: "2026-12-15T09:59:00.000Z" }),
-    ).toEqual({ ok: false, code: "err.past" });
-    expect(
-      await service.create({ name: "now", dueAt: "2026-12-15T10:00:00.000Z" }),
-    ).toEqual({ ok: false, code: "err.past" });
+    expect(await service.create({ name: "late", dueAt: "2026-12-15T09:59:00.000Z" })).toEqual({
+      ok: false,
+      code: "err.past",
+    });
+    expect(await service.create({ name: "now", dueAt: "2026-12-15T10:00:00.000Z" })).toEqual({
+      ok: false,
+      code: "err.past",
+    });
 
     await service.create({ name: "future", dueAt: "2026-12-15T11:00:00.000Z" });
     expect(await service.update(1, { dueAt: "2026-12-15T09:00:00.000Z" })).toEqual({

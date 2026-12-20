@@ -1,9 +1,4 @@
-import {
-  CommandRegistry,
-  createDefaultCommandRegistry,
-  t,
-  type TgLocale,
-} from "@niloofar/core";
+import { CommandRegistry, createDefaultCommandRegistry, t, type TgLocale } from "@niloofar/core";
 import type { TelegramApi, TelegramBotCommand, TelegramWebhookInfo } from "./types.js";
 
 /** Result returned by `POST /api/telegram/setup` without any secrets. */

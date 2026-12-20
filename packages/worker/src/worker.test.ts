@@ -169,7 +169,8 @@ class FakeD1Database implements D1DatabaseLike {
     }
 
     if (
-      normalized === "SELECT reminder_id, kind, channel, delivered_at FROM deliveries WHERE channel = ?"
+      normalized ===
+      "SELECT reminder_id, kind, channel, delivered_at FROM deliveries WHERE channel = ?"
     ) {
       const channel = String(params[0]);
       const results = [...this.deliveries.values()]
@@ -571,11 +572,9 @@ describe("Worker REST API", () => {
     expect(await getAllRes.json()).toEqual({ ok: true, data: { pre: "15" } });
 
     await expect(
-      worker.scheduled(
-        { scheduledTime: Date.now(), cron: "* * * * *" },
-        env,
-        { waitUntil: () => undefined },
-      ),
+      worker.scheduled({ scheduledTime: Date.now(), cron: "* * * * *" }, env, {
+        waitUntil: () => undefined,
+      }),
     ).resolves.toBeUndefined();
   });
 });
@@ -1091,9 +1090,9 @@ describe("Cron Trigger, /api/due, and /api/ack", () => {
     );
 
     // Unauthenticated /api/due and /api/ack reject with 401.
-    expect((await handleWorkerRequest(makeRequest("/api/due?channel=windows"), env, clock)).status).toBe(
-      401,
-    );
+    expect(
+      (await handleWorkerRequest(makeRequest("/api/due?channel=windows"), env, clock)).status,
+    ).toBe(401);
     expect(
       (
         await handleWorkerRequest(

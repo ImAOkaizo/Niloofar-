@@ -99,9 +99,7 @@ export class RemoteApiClient {
       return ok(parsed.data as T);
     }
     if (isApiErrorPayload(parsed)) {
-      return parsed.params !== undefined
-        ? err(parsed.code, parsed.params)
-        : err(parsed.code);
+      return parsed.params !== undefined ? err(parsed.code, parsed.params) : err(parsed.code);
     }
     return response.status === 401 ? err("err.unauthorized") : err("err.unexpected");
   }

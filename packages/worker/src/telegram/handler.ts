@@ -86,9 +86,7 @@ export interface TelegramBotHandlerDeps {
 }
 
 type SessionLoadResult =
-  | { status: "none" }
-  | { status: "expired" }
-  | { status: "active"; state: TelegramSessionState };
+  { status: "none" } | { status: "expired" } | { status: "active"; state: TelegramSessionState };
 
 function normalizeTelegramSlashInput(rawText: string): string {
   return rawText.trim().replace(/^(\/[a-zA-Z0-9_]+)@[a-zA-Z0-9_]+(?=\s|$)/, "$1");
@@ -281,10 +279,7 @@ export class TelegramBotHandler {
       itemTypes: this.itemTypes,
     });
     if (!parsed.ok) {
-      await this.api.sendMessage(
-        chatId,
-        formatTgError(settings.lang, parsed.code, parsed.params),
-      );
+      await this.api.sendMessage(chatId, formatTgError(settings.lang, parsed.code, parsed.params));
       return;
     }
 
@@ -385,7 +380,14 @@ export class TelegramBotHandler {
     }
 
     if (validName !== undefined && asciiDate !== undefined && asciiTime !== undefined) {
-      await this.finalizeSetReminder(chatId, validName, asciiDate, asciiTime, pre ?? null, settings);
+      await this.finalizeSetReminder(
+        chatId,
+        validName,
+        asciiDate,
+        asciiTime,
+        pre ?? null,
+        settings,
+      );
       return;
     }
 
@@ -482,7 +484,11 @@ export class TelegramBotHandler {
   ): Promise<void> {
     const res = await this.service.list();
     if (!res.ok) {
-      await this.sendOrEdit(chatId, formatTgError(settings.lang, res.code, res.params), editMessageId);
+      await this.sendOrEdit(
+        chatId,
+        formatTgError(settings.lang, res.code, res.params),
+        editMessageId,
+      );
       return;
     }
     if (res.data.length === 0) {
@@ -779,8 +785,7 @@ export class TelegramBotHandler {
       state.step === "confirm1"
         ? buildDeleteAllStep1Keyboard(settings.lang)
         : buildDeleteAllStep2Keyboard(settings.lang);
-    const key =
-      state.step === "confirm1" ? "tg.confirm_delete_all_step1" : "tg.confirm_delete_all";
+    const key = state.step === "confirm1" ? "tg.confirm_delete_all_step1" : "tg.confirm_delete_all";
     await this.api.sendMessage(chatId, t(settings.lang, key), { replyMarkup: kb });
   }
 
@@ -1362,14 +1367,9 @@ export class TelegramBotHandler {
 
     if (step === "2" && session.state.step === "confirm1") {
       await this.saveSession(chatId, { flow: "del_all", step: "confirm2" });
-      await this.api.editMessageText(
-        chatId,
-        messageId,
-        t(settings.lang, "tg.confirm_delete_all"),
-        {
-          replyMarkup: buildDeleteAllStep2Keyboard(settings.lang),
-        },
-      );
+      await this.api.editMessageText(chatId, messageId, t(settings.lang, "tg.confirm_delete_all"), {
+        replyMarkup: buildDeleteAllStep2Keyboard(settings.lang),
+      });
       return;
     }
 

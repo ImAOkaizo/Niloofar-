@@ -64,7 +64,11 @@ export class DevFileStorage implements Storage {
         return;
       }
       const data = parsed as Record<string, unknown>;
-      if (typeof data.nextId === "number" && Number.isSafeInteger(data.nextId) && data.nextId >= 1) {
+      if (
+        typeof data.nextId === "number" &&
+        Number.isSafeInteger(data.nextId) &&
+        data.nextId >= 1
+      ) {
         this.nextId = data.nextId;
       }
       if (Array.isArray(data.reminders)) {
@@ -76,7 +80,11 @@ export class DevFileStorage implements Storage {
           }
         }
       }
-      if (typeof data.settings === "object" && data.settings !== null && !Array.isArray(data.settings)) {
+      if (
+        typeof data.settings === "object" &&
+        data.settings !== null &&
+        !Array.isArray(data.settings)
+      ) {
         for (const [key, value] of Object.entries(data.settings as Record<string, unknown>)) {
           if (typeof value === "string") {
             this.settings.set(key as SettingKey, value);

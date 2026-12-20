@@ -117,10 +117,9 @@ describe("RemoteReminderService & RemoteStorage", () => {
       }
       if (url.endsWith("/api/reminders/1") && init?.method === "PATCH") {
         return Promise.resolve(
-          new Response(
-            JSON.stringify({ ok: true, data: { ...sampleReminder, name: "renamed" } }),
-            { status: 200 },
-          ),
+          new Response(JSON.stringify({ ok: true, data: { ...sampleReminder, name: "renamed" } }), {
+            status: 200,
+          }),
         );
       }
       if (url.endsWith("/api/reminders/99") && init?.method === "GET") {

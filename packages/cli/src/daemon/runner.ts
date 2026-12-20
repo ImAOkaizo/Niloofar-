@@ -77,7 +77,9 @@ function buildGroupedStartupMessage(
   return [header, ...summaries].join("\n");
 }
 
-function pickRepresentativeNotification(items: readonly DueNotification[]): DueNotification | undefined {
+function pickRepresentativeNotification(
+  items: readonly DueNotification[],
+): DueNotification | undefined {
   return items.find((item) => item.kind === "due") ?? items[0];
 }
 

@@ -30,13 +30,8 @@ export function formatTgNumber(value: string | number, locale: TgLocale): string
 }
 
 /** Format a localized error message (with Persian digits in `fa` mode). */
-export function formatTgError(
-  locale: TgLocale,
-  code: ErrorCode,
-  params?: MessageParams,
-): string {
-  const localizedParams =
-    locale === "fa" && params !== undefined ? localizeParams(params) : params;
+export function formatTgError(locale: TgLocale, code: ErrorCode, params?: MessageParams): string {
+  const localizedParams = locale === "fa" && params !== undefined ? localizeParams(params) : params;
   return t(locale, code, localizedParams);
 }
 

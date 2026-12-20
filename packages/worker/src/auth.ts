@@ -1,9 +1,7 @@
 import type { ErrorCode } from "@niloofar/core";
 
 /** Result of authenticating an incoming API request. */
-export type AuthCheckResult =
-  | { ok: true }
-  | { ok: false; status: 401 | 500; code: ErrorCode };
+export type AuthCheckResult = { ok: true } | { ok: false; status: 401 | 500; code: ErrorCode };
 
 async function sha256Bytes(value: string): Promise<Uint8Array> {
   const encoded = new TextEncoder().encode(value);

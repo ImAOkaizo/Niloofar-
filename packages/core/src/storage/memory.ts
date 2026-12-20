@@ -59,11 +59,7 @@ export class InMemoryStorage implements Storage {
   }
 
   /** Apply only fields present in `patch`, keeping all other fields unchanged. */
-  updateReminder(
-    id: number,
-    patch: UpdateReminderPatch,
-    nowIso: string,
-  ): Promise<Reminder | null> {
+  updateReminder(id: number, patch: UpdateReminderPatch, nowIso: string): Promise<Reminder | null> {
     const existing = this.reminders.get(id);
     if (existing === undefined) {
       return Promise.resolve(null);

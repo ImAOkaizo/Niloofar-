@@ -152,11 +152,7 @@ function parseCreateReminderBody(body: Record<string, unknown>): Result<CreateRe
   if (typeof body.dueAt !== "string") {
     return err("err.invalid_date", { format: "ISO-8601" });
   }
-  if (
-    body.leadMin !== undefined &&
-    body.leadMin !== null &&
-    typeof body.leadMin !== "number"
-  ) {
+  if (body.leadMin !== undefined && body.leadMin !== null && typeof body.leadMin !== "number") {
     return err("err.invalid_pre");
   }
   return ok({
@@ -206,7 +202,11 @@ function parseAckSingleItem(raw: unknown): DeliveryAckItem | null {
     return null;
   }
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.reminderId !== "number" || !Number.isSafeInteger(obj.reminderId) || obj.reminderId < 1) {
+  if (
+    typeof obj.reminderId !== "number" ||
+    !Number.isSafeInteger(obj.reminderId) ||
+    obj.reminderId < 1
+  ) {
     return null;
   }
   if (typeof obj.kind !== "string" || typeof obj.channel !== "string") {

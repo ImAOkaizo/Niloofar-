@@ -61,7 +61,9 @@ function createCoreBackedDaemonApi(storage: InMemoryStorage, clock: Clock): Daem
       const items = await findDueNotifications(storage, clock, channel);
       return ok(items);
     },
-    async ackDeliveries(items: readonly DeliveryAckItem[]): Promise<Result<{ acknowledged: number }>> {
+    async ackDeliveries(
+      items: readonly DeliveryAckItem[],
+    ): Promise<Result<{ acknowledged: number }>> {
       const acknowledged = await acknowledgeDeliveries(storage, clock, items);
       return ok({ acknowledged });
     },
@@ -331,7 +333,7 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
 
     const vbs = buildHiddenLauncherScript('"C:\\node.exe" "C:\\app\\dist\\main.js" daemon run');
     expect(vbs).toContain('CreateObject("WScript.Shell")');
-    expect(vbs).toContain(', 0, True');
+    expect(vbs).toContain(", 0, True");
 
     const xml = buildDaemonTaskXml("C:\\Users\\owner\\.niloofar\\daemon-launch.vbs");
     expect(xml).toContain("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
@@ -355,7 +357,11 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
         execCmd: async (file, args) => {
           const capturedXml =
             args.includes("/XML") && args[4] !== undefined
-              ? await readFile(args[4]).then((buf) => buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2).toString("utf16le") : "NOT-UTF16LE-BOM")
+              ? await readFile(args[4]).then((buf) =>
+                  buf[0] === 0xff && buf[1] === 0xfe
+                    ? buf.subarray(2).toString("utf16le")
+                    : "NOT-UTF16LE-BOM",
+                )
               : undefined;
           calls.push({
             file,
@@ -366,15 +372,10 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
       });
       expect(installRes).toEqual({ ok: true, data: { taskName: "NiloofarDaemon" } });
       expect(calls[0]?.file).toBe("schtasks.exe");
-      expect(calls[0]?.args).toEqual([
-        "/Create",
-        "/TN",
-        "NiloofarDaemon",
-        "/XML",
-        xmlPath,
-        "/F",
-      ]);
-      expect(calls[0]?.xmlBody).toContain("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
+      expect(calls[0]?.args).toEqual(["/Create", "/TN", "NiloofarDaemon", "/XML", xmlPath, "/F"]);
+      expect(calls[0]?.xmlBody).toContain(
+        "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>",
+      );
       expect(calls[0]?.xmlBody).toContain("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>");
       expect(await readFile(launcherPath, "utf8")).toContain("daemon run");
 
@@ -409,7 +410,9 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
         platform: "win32",
         launcherPath,
         execCmd: () =>
-          Promise.reject(Object.assign(new Error("Command failed"), { code: 5, stderr: "Access is denied." })),
+          Promise.reject(
+            Object.assign(new Error("Command failed"), { code: 5, stderr: "Access is denied." }),
+          ),
       });
       expect(deniedUninstall).toEqual(err("cli.daemon_access_denied"));
     } finally {
@@ -539,7 +542,9 @@ describe("Windows scheduler & CLI daemon subcommands", () => {
           if (url.endsWith("/api/ack")) {
             ackedBody = typeof init?.body === "string" ? init.body : "";
             return Promise.resolve(
-              new Response(JSON.stringify({ ok: true, data: { acknowledged: 1 } }), { status: 200 }),
+              new Response(JSON.stringify({ ok: true, data: { acknowledged: 1 } }), {
+                status: 200,
+              }),
             );
           }
           return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 404 }));

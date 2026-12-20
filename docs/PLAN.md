@@ -20,19 +20,19 @@ It is a portfolio project for GitHub: clean architecture, tests, bilingual READM
 
 ## 2. Tech stack (decided)
 
-| Concern | Choice |
-|---|---|
-| Language | TypeScript (strict), Node 20+ |
-| Monorepo | pnpm workspaces |
-| Telegram | grammY (`webhookCallback(bot, "cloudflare-mod")`) |
-| Hosting | Cloudflare Workers (free plan) + Wrangler |
-| Database | Cloudflare D1 (SQLite) |
-| Scheduling | Workers Cron Trigger, every minute |
-| Jalali calendar | `jalaali-js` |
-| Windows notifications | `node-notifier` |
-| CLI input | `node:readline` (no heavy CLI framework) |
-| Tests | Vitest |
-| Lint/format | ESLint + Prettier |
+| Concern               | Choice                                            |
+| --------------------- | ------------------------------------------------- |
+| Language              | TypeScript (strict), Node 20+                     |
+| Monorepo              | pnpm workspaces                                   |
+| Telegram              | grammY (`webhookCallback(bot, "cloudflare-mod")`) |
+| Hosting               | Cloudflare Workers (free plan) + Wrangler         |
+| Database              | Cloudflare D1 (SQLite)                            |
+| Scheduling            | Workers Cron Trigger, every minute                |
+| Jalali calendar       | `jalaali-js`                                      |
+| Windows notifications | `node-notifier`                                   |
+| CLI input             | `node:readline` (no heavy CLI framework)          |
+| Tests                 | Vitest                                            |
+| Lint/format           | ESLint + Prettier                                 |
 
 Do not add other dependencies without a clear reason written in `docs/decisions.md`.
 
@@ -56,15 +56,19 @@ niloofar/
 `core` has **no** knowledge of terminal, Telegram, HTTP, or D1. It depends only on interfaces:
 
 ```ts
-interface Storage { /* reminders + settings + sessions + notification log */ }
-interface Clock { now(): Date }
+interface Storage {
+  /* reminders + settings + sessions + notification log */
+}
+interface Clock {
+  now(): Date;
+}
 interface ReminderService {
-  create(input): Promise<Reminder>
-  list(): Promise<Reminder[]>
-  get(id): Promise<Reminder | null>
-  update(id, patch): Promise<Reminder>   // patch = only changed fields
-  delete(id): Promise<void>
-  deleteAll(): Promise<number>
+  create(input): Promise<Reminder>;
+  list(): Promise<Reminder[]>;
+  get(id): Promise<Reminder | null>;
+  update(id, patch): Promise<Reminder>; // patch = only changed fields
+  delete(id): Promise<void>;
+  deleteAll(): Promise<number>;
 }
 ```
 
@@ -84,22 +88,25 @@ Verbs: `set`, `list`, `edit`, `del`, plus standalone `/help`, `/setting`, `/star
 Type: `rem` (only type in M1; parser must be generic so `note`/`todo` can be registered later by adding one module).
 
 ### Tokenizer
+
 - Whitespace separated; double quotes group words: `-name "azmon fizik"`.
 - Flags start with `-`. A flag takes exactly one value.
 - Unknown flag → localized error `err.unknown_flag` listing valid flags.
 - Normalize Persian/Arabic digits (۰-۹, ٠-٩) to ASCII everywhere in input.
 
 ### `rem` fields
-| Field | Flags | Format | Rules |
-|---|---|---|---|
-| name | `-name`, `-n` | text | required, 1–100 chars |
-| date | `-date`, `-d` | Jalali **year month day**, separated by space, `/` or `-` | e.g. `1405 09 24`, `05/09/24` (2-digit year ⇒ `14xx`). Must be a valid Jalali date. |
-| time | `-time`, `-t` | `HH:MM` 24h | `18:00`, also accept `8:05` and Persian digits |
-| lead | `-pre` | integer minutes (0–1440) | optional; overrides the default pre-reminder for this item only |
+
+| Field | Flags         | Format                                                    | Rules                                                                               |
+| ----- | ------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| name  | `-name`, `-n` | text                                                      | required, 1–100 chars                                                               |
+| date  | `-date`, `-d` | Jalali **year month day**, separated by space, `/` or `-` | e.g. `1405 09 24`, `05/09/24` (2-digit year ⇒ `14xx`). Must be a valid Jalali date. |
+| time  | `-time`, `-t` | `HH:MM` 24h                                               | `18:00`, also accept `8:05` and Persian digits                                      |
+| lead  | `-pre`        | integer minutes (0–1440)                                  | optional; overrides the default pre-reminder for this item only                     |
 
 Due moment = (date, time) in the owner's timezone (default `Asia/Tehran`) → stored as UTC ISO string. Reject moments in the past (`err.past`).
 
 ### Verbs
+
 - **`/set rem [flags]`** — create. If any required flag is missing, switch to **guided mode** (ask only for the missing fields, one at a time). Success shows `#id`, name, Jalali date, time, and the notification times.
 - **`/list rem`** — all pending reminders sorted by due time: `id, name, jalali date, time`. Empty state has its own message.
 - **`/edit rem <id> [flags]`** — with flags: change only those fields. Without flags: ask "which field?" (`name`/`date`/`time`/`pre`), then ask the new value, change **only that field**. Editing date/time resets that reminder's notification state (it can fire again).
@@ -110,19 +117,21 @@ Due moment = (date, time) in the owner's timezone (default `Asia/Tehran`) → st
 - Unknown id → `err.not_found`.
 
 ### `/help`
+
 Auto-generated from the command registry (each command registers name, usage, one-line description per language). Adding a command must automatically update `/help`, the Telegram command menu, and docs.
 
 ### `/setting`
+
 Settings (stored in D1, shared by both front-ends unless noted):
 
-| Key | Values | Default | Notes |
-|---|---|---|---|
-| `lang.cli` | `en`, `fgl` | asked on first run | terminal only |
-| `lang.tg` | `fa`, `en` | `fa` | Telegram only |
-| `pre` | minutes (0–1440) | 30 | default pre-reminder lead time |
-| `calendar` | `jalali`, `gregorian` | `jalali` | input + display format |
-| `tz` | IANA tz | `Asia/Tehran` | |
-| `channels` | any of `telegram`, `windows` | both | which channels notify |
+| Key        | Values                       | Default            | Notes                          |
+| ---------- | ---------------------------- | ------------------ | ------------------------------ |
+| `lang.cli` | `en`, `fgl`                  | asked on first run | terminal only                  |
+| `lang.tg`  | `fa`, `en`                   | `fa`               | Telegram only                  |
+| `pre`      | minutes (0–1440)             | 30                 | default pre-reminder lead time |
+| `calendar` | `jalali`, `gregorian`        | `jalali`           | input + display format         |
+| `tz`       | IANA tz                      | `Asia/Tehran`      |                                |
+| `channels` | any of `telegram`, `windows` | both               | which channels notify          |
 
 - Terminal: `/setting` shows a numbered menu (pick number → prompt for new value). Quick form: `/setting pre 15`, `/setting lang fgl`.
 - Telegram: `/setting` shows inline buttons (language, pre-reminder with presets 5/15/30/60/custom, calendar, channels).
@@ -131,6 +140,7 @@ Settings (stored in D1, shared by both front-ends unless noted):
 ## 5. UX specs
 
 ### Terminal (languages `en`, `fgl`)
+
 First run: language prompt (`1) en  2) fgl`) → welcome → hint to type `/help`. After that, straight to the prompt. Prompt string: `> `. No Persian script in terminal output (Finglish = Persian in Latin letters, e.g. "Salam! Man Niloofar hastam"). Use plain ASCII + a few safe symbols (`✔`, `─`); provide `NO_COLOR`/`--ascii` fallback.
 
 Reference session (fgl):
@@ -166,9 +176,11 @@ Reference session (fgl):
 ```
 
 ### Telegram (languages `fa`, `en`)
+
 **Button-driven. Users are never expected to type flags**, though flag syntax must still work if typed (same parser). Commands (`/set`, `/list`, `/del`, `/edit`, `/setting`, `/help`) are entry points registered in Telegram's command menu; everything after is inline keyboards plus short free-text answers (name, custom date, custom time).
 
 Flows:
+
 - **`/set`** → choose type `[⏰ Reminder]` → ask name (text) → date buttons `[Today][Tomorrow][Day after][✏️ other]` → time buttons `[08:00][12:00][18:00][✏️ other]` → confirmation card with `[✏️ Edit][🗑 Delete]`.
 - **`/list`** → one button per reminder (`id · name · date time`) + `[🗑 Delete all]`. Tapping one opens a detail card `[✏️ Edit][🗑 Delete][⬅️ Back]`.
 - **Edit** → buttons `[Name][Date][Time][Lead]` → ask new value → update only that field.
@@ -177,11 +189,13 @@ Flows:
 - Notification message (fa): `⏰ یادآوری: آزمون فیزیک — ۱۸:۰۰` (and the pre-reminder variant: "تا ۳۰ دقیقه دیگه").
 
 Telegram specifics:
+
 - Workers are stateless ⇒ store conversation state (current step, partial draft) in a D1 `sessions` table with expiry (15 min).
 - `callback_data` max 64 bytes ⇒ use compact encodings like `rem:del:3`.
 - Persian UI uses Persian digits and Jalali dates in messages; internally always ASCII digits.
 
 ### Shared-text rule
+
 Same operation ⇒ same command syntax and same result data in both front-ends. **Only the presentation layer differs** (REPL text vs buttons; welcome/help/explanatory messages may differ per front-end and language). Core returns structured results (`{ok, data}` / `{ok:false, errorCode, params}`), never preformatted strings; each front-end renders via i18n keys.
 
 ## 6. i18n
@@ -202,6 +216,7 @@ Cron Trigger runs every minute → find undelivered `pre`/`due` moments that are
 
 **Windows (when PC is on):**
 `niloofar daemon` polls `GET /api/due?channel=windows` every 30 s, shows a toast via `node-notifier`, then `POST /api/ack`. On daemon start it also shows undelivered/missed items (grouped into one toast if several).
+
 - `niloofar daemon install` registers autostart at user logon (Task Scheduler `schtasks`), `daemon uninstall` removes it, `daemon run` runs in foreground (for debugging).
 - Channels are respected via the `channels` setting.
 
@@ -231,6 +246,7 @@ Use AUTOINCREMENT so ids are never reused. Single-owner system in M1 (owner = `O
 ## 10. Testing & quality gates
 
 Must have (Vitest):
+
 - tokenizer/parser (quotes, flags, short flags, Persian digits, errors)
 - Jalali ↔ UTC conversion (incl. 2-digit year, invalid dates, month lengths, Esfand leap year, tz Asia/Tehran)
 - `ReminderService` against `InMemoryStorage` with fake `Clock` (create/list/edit-only-one-field/delete/delete-all/past-date rejection/id never reused)
@@ -243,21 +259,21 @@ CI (`.github/workflows/ci.yml`): install → lint → typecheck → test on push
 ## 11. Milestones (build in this order; commit at the end of each)
 
 1. **Foundation** — monorepo, tsconfig, lint/format, CI, `core` skeleton, i18n loader + locale files (`en`,`fgl`,`fa`) with parity test.
-   *Done when:* `pnpm test` and CI pass.
+   _Done when:_ `pnpm test` and CI pass.
 2. **Parser + Jalali/time utils** — tokenizer, command registry, date/time validation.
-   *Done when:* parser and date tests pass.
+   _Done when:_ parser and date tests pass.
 3. **Reminder service + InMemoryStorage** — full CRUD semantics from §4.
-   *Done when:* service tests pass.
+   _Done when:_ service tests pass.
 4. **CLI (local dev wiring)** — REPL, language first-run prompt, `/help`, `/setting`, `/set|list|edit|del rem`, guided mode, confirmations. Runs against `InMemoryStorage` first (dev flag), then remote.
-   *Done when:* the reference session in §5 works verbatim in `fgl` and an equivalent in `en`.
+   _Done when:_ the reference session in §5 works verbatim in `fgl` and an equivalent in `en`.
 5. **Worker + D1** — migrations, `D1Storage`, REST API with auth, cron skeleton.
-   *Done when:* CLI remote mode works against `wrangler dev`.
+   _Done when:_ CLI remote mode works against `wrangler dev`.
 6. **Telegram bot** — webhook, owner check, button flows (§5), sessions table, command menu registration script.
-   *Done when:* the Telegram flows work against a real test bot; a reminder created in Telegram shows in the CLI `/list rem` and vice versa.
+   _Done when:_ the Telegram flows work against a real test bot; a reminder created in Telegram shows in the CLI `/list rem` and vice versa.
 7. **Notifications** — Cron sender for Telegram, Windows daemon + install/uninstall, delivery tracking.
-   *Done when:* a reminder 2 minutes ahead gets pre + due messages on Telegram exactly once and a toast on Windows.
+   _Done when:_ a reminder 2 minutes ahead gets pre + due messages on Telegram exactly once and a toast on Windows.
 8. **Polish for GitHub** — `README.md` (EN) + `README.fa.md` (FA): what/why, architecture diagram, setup (Cloudflare, BotFather, wrangler deploy, secrets, CLI config, daemon), command reference, demo GIF placeholder; `docs/architecture.md`; MIT license; `.env.example`; issue/PR hygiene.
-   *Done when:* a stranger can deploy from the README alone.
+   _Done when:_ a stranger can deploy from the README alone.
 
 ## 12. Acceptance checklist (M1 complete)
 

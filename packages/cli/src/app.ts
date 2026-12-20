@@ -297,7 +297,9 @@ export class CliApp {
 
   private async askGuidedValue(
     promptText: string,
-    validate: (raw: string) => { ok: true; value: string } | { ok: false; code: string; params?: MessageParams },
+    validate: (
+      raw: string,
+    ) => { ok: true; value: string } | { ok: false; code: string; params?: MessageParams },
   ): Promise<string | null> {
     this.io.print(`  ${promptText}`);
     let resolvedValue: string | null = null;
@@ -379,11 +381,7 @@ export class CliApp {
     this.printCreatedReminder(createdRes.data, settings, now);
   }
 
-  private printCreatedReminder(
-    reminder: Reminder,
-    settings: ResolvedCliSettings,
-    now: Date,
-  ): void {
+  private printCreatedReminder(reminder: Reminder, settings: ResolvedCliSettings, now: Date): void {
     const dueLocal = utcIsoToLocalDateTime(reminder.dueAt, settings.calendar, settings.tz);
     const dueDateStr = formatDisplayDate(dueLocal, this.locale);
     const dueTimeStr = formatDisplayTime(
@@ -410,7 +408,9 @@ export class CliApp {
     }
 
     this.io.print(`  ${this.symbols.ok} ${t(this.locale, "rem.created")}`);
-    this.io.print(`    ${t(this.locale, "rem.item_line", { id: reminder.id, name: reminder.name })}`);
+    this.io.print(
+      `    ${t(this.locale, "rem.item_line", { id: reminder.id, name: reminder.name })}`,
+    );
     this.io.print(`        ${dueDateStr} - ${dueTimeStr}`);
     this.io.print(`        ${t(this.locale, "rem.schedule_line", { times: timesStr })}`);
   }
@@ -450,7 +450,9 @@ export class CliApp {
     const nameWidth = rows.reduce((max, r) => Math.max(max, r.name.length), hName.length) + 4;
     const dateWidth = rows.reduce((max, r) => Math.max(max, r.date.length), hDate.length) + 4;
 
-    this.io.print(`  ${hId.padEnd(idWidth)}${hName.padEnd(nameWidth)}${hDate.padEnd(dateWidth)}${hTime}`);
+    this.io.print(
+      `  ${hId.padEnd(idWidth)}${hName.padEnd(nameWidth)}${hDate.padEnd(dateWidth)}${hTime}`,
+    );
     for (const row of rows) {
       this.io.print(
         `  ${row.id.padEnd(idWidth)}${row.name.padEnd(nameWidth)}${row.date.padEnd(dateWidth)}${row.time}`,
@@ -579,7 +581,9 @@ export class CliApp {
         this.printError(delRes.code, delRes.params);
         return;
       }
-      this.io.print(`  ${this.symbols.ok} ${t(this.locale, "rem.deleted_all", { count: delRes.data })}`);
+      this.io.print(
+        `  ${this.symbols.ok} ${t(this.locale, "rem.deleted_all", { count: delRes.data })}`,
+      );
       return;
     }
 

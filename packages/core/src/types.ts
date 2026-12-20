@@ -118,8 +118,7 @@ export type MessageParams = Record<string, string | number>;
 
 /** Discriminated result value returned across core boundaries instead of throwing. */
 export type Result<T, E extends string = ErrorCode> =
-  | { ok: true; data: T }
-  | { ok: false; code: E; params?: MessageParams };
+  { ok: true; data: T } | { ok: false; code: E; params?: MessageParams };
 
 /** Construct a successful Result value. */
 export function ok<T>(data: T): Result<T, never> {
