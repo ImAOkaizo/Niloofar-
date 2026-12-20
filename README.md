@@ -1,18 +1,18 @@
-# Niloofar 2.0
+# Niloofar
 
 [![CI](https://github.com/ImAOkaizo/Niloofar-/actions/workflows/ci.yml/badge.svg)](https://github.com/ImAOkaizo/Niloofar-/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [فارسی (Persian README)](README.fa.md)
 
-**Niloofar 2.0** is a single-owner personal reminder assistant with two synced front-ends powered by one pure TypeScript core and hosted on the **Cloudflare Workers free plan**:
+**Niloofar** is a single-owner personal reminder assistant with two synced front-ends powered by one pure TypeScript core and hosted on the **Cloudflare Workers free plan**:
 
 1. **Terminal REPL & Windows Daemon (`@niloofar/cli`)** — fast command-line interface (`en` / Finglish `fgl`) plus a silent background daemon that pops up Windows toast notifications (`node-notifier`).
 2. **Telegram Bot (`@niloofar/worker`)** — button-driven inline-keyboard experience (`fa` / `en`) backed by Cloudflare D1 and a 1-minute Cron Trigger so notifications still arrive on time when your PC is off.
 
 ---
 
-## Why Niloofar 2.0?
+## Why Niloofar?
 
 - **One brain, two surfaces:** `@niloofar/core` has zero Node/Telegram/HTTP/D1 imports. Creating, editing, or deleting a reminder in Telegram immediately reflects in the CLI and vice versa.
 - **Jalali-first:** Native Jalali calendar (`1405 09 24`, `05/09/24`), Gregorian option, Persian/Arabic digit normalization on input, Persian digits in Telegram messages, and `Asia/Tehran` timezone conversion by default.

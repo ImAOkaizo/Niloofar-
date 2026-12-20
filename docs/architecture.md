@@ -1,6 +1,6 @@
-# Niloofar 2.0 Architecture
+# Niloofar Architecture
 
-Niloofar 2.0 is a single-owner personal reminder assistant with two front-ends (**Windows CLI/daemon** and **button-driven Telegram bot**) sharing one pure domain core (`@niloofar/core`) and one Cloudflare D1 source of truth.
+Niloofar is a single-owner personal reminder assistant with two front-ends (**Windows CLI/daemon** and **button-driven Telegram bot**) sharing one pure domain core (`@niloofar/core`) and one Cloudflare D1 source of truth.
 
 ## System Overview
 

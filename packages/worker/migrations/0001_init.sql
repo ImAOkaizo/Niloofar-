@@ -1,4 +1,4 @@
--- Initial D1 schema for Niloofar 2.0 (PLAN.md section 8).
+-- Initial D1 schema for Niloofar (PLAN.md section 8).
 -- AUTOINCREMENT ensures reminder IDs are never reused after deletes.
 
 CREATE TABLE IF NOT EXISTS reminders (

@@ -1,11 +1,11 @@
-# Niloofar 2.0 — Project Plan (Milestone 1: Reminders)
+# Niloofar — Project Plan (Milestone 1: Reminders)
 
 > Read this file fully before writing code. Then read `AGENTS.md` for working rules.
 > This spec is the source of truth. If something is ambiguous, pick the simplest option consistent with this document, note it in `docs/decisions.md`, and continue.
 
 ## 1. What we are building
 
-**Niloofar 2.0** is a personal command-based assistant with two front-ends that share one brain:
+**Niloofar** is a personal command-based assistant with two front-ends that share one brain:
 
 1. **Terminal (CLI)** — an interactive REPL on the owner's Windows PC.
 2. **Telegram bot** — hosted on the **free** Cloudflare Workers plan, mostly **button-driven**.

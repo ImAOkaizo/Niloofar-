@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a reproducible bug in Niloofar 2.0
+about: Report a reproducible bug in Niloofar
 title: "[Bug]: "
 labels: bug
 ---

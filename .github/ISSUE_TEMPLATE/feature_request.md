@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an enhancement aligned with Niloofar 2.0 architecture
+about: Suggest an enhancement aligned with Niloofar architecture
 title: "[Feature]: "
 labels: enhancement
 ---

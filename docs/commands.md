@@ -1,4 +1,4 @@
-# Niloofar 2.0 Command Reference
+# Niloofar Command Reference
 
 Command words (`set`, `list`, `edit`, `del`, `setting`, `help`, `start`, `exit`), item types (`rem`), and flags (`-name`, `-n`, `-date`, `-d`, `-time`, `-t`, `-pre`) are **always English** and identical across CLI and Telegram. Only user-facing prompts, responses, and `/help` descriptions are localized (`en` / `fgl` in CLI; `fa` / `en` in Telegram).
 

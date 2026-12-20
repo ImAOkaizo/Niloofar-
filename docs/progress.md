@@ -1,4 +1,4 @@
-# Niloofar 2.0 Progress
+# Niloofar Progress
 
 - **Current milestone:** Milestone 8 (Polish for GitHub) — complete
 - **Done:**
