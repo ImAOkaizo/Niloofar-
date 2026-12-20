@@ -1,6 +1,0 @@
-{
-  "name": "Niloofar 2.0",
-  "description": "Personal command-based reminder assistant with CLI and Telegram front-ends.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

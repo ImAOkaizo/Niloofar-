@@ -4,10 +4,3 @@ build/
 coverage/
 .wrangler/
 pnpm-lock.yaml
-bun.lock
-public/
-src/
-index.html
-metadata.json
-tsconfig.json
-vite.config.ts
