@@ -134,7 +134,12 @@ export function formatTelegramHelp(registry: CommandRegistry, locale: TgLocale):
   const entries = getHelpEntries(registry, "telegram", locale);
   const lines = [t(locale, "help.title")];
   for (const entry of entries) {
-    lines.push(`${entry.usage} — ${entry.description}`);
+    lines.push("");
+    lines.push(entry.usage);
+    lines.push(entry.description);
+    if (entry.example !== undefined) {
+      lines.push(`${t(locale, "help.example_label")}: ${entry.example}`);
+    }
   }
   return lines.join("\n");
 }

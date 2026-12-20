@@ -12,6 +12,7 @@ export interface CommandDefinition {
   name: string;
   kind: CommandKind;
   usage: string;
+  example?: string;
   descriptionKey: MessageKey;
   surfaces: readonly CommandSurface[];
 }
@@ -34,6 +35,7 @@ export interface ItemTypeDefinition {
 export interface HelpEntry {
   name: string;
   usage: string;
+  example?: string;
   description: string;
 }
 
@@ -101,6 +103,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "set",
     kind: "typed",
     usage: "/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]",
+    example: '/set rem -name "azmon fizik" -date 1405 12 25 -time 18:00 -pre 15',
     descriptionKey: "help.cmd.set",
     surfaces: ["cli", "telegram"],
   },
@@ -108,6 +111,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "list",
     kind: "typed",
     usage: "/list rem",
+    example: "/list rem",
     descriptionKey: "help.cmd.list",
     surfaces: ["cli", "telegram"],
   },
@@ -115,6 +119,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "edit",
     kind: "typed",
     usage: "/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]",
+    example: "/edit rem 3 -time 19:00",
     descriptionKey: "help.cmd.edit",
     surfaces: ["cli", "telegram"],
   },
@@ -122,6 +127,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "del",
     kind: "typed",
     usage: "/del rem [<id>|all]",
+    example: "/del rem 3",
     descriptionKey: "help.cmd.del",
     surfaces: ["cli", "telegram"],
   },
@@ -129,6 +135,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "setting",
     kind: "standalone",
     usage: "/setting [<key> <value>]",
+    example: "/setting pre 15",
     descriptionKey: "help.cmd.setting",
     surfaces: ["cli", "telegram"],
   },
@@ -179,5 +186,6 @@ export function getHelpEntries(
     name: cmd.name,
     usage: cmd.usage,
     description: t(locale, cmd.descriptionKey),
+    ...(cmd.example !== undefined ? { example: cmd.example } : {}),
   }));
 }

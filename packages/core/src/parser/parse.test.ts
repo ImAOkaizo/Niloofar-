@@ -226,8 +226,8 @@ describe("command registry & auto-generated /help", () => {
 
     const cliSet = cliHelp.find((entry) => entry.name === "set");
     const tgSet = tgHelp.find((entry) => entry.name === "set");
-    expect(cliSet?.description).toBe("Sakht-e yaadavar");
+    expect(cliSet?.description).toBe("Sakht-e yaadavar (esm, tarikh, saat)");
     expect(cliSet?.description.startsWith("/set")).toBe(false);
-    expect(tgSet?.description).toBe("ساخت یادآور");
+    expect(tgSet?.description).toBe("ساخت یادآور (نام، تاریخ، ساعت)");
   });
 });

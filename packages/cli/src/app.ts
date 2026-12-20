@@ -202,10 +202,13 @@ export class CliApp {
 
   private handleHelp(): void {
     const entries = getHelpEntries(this.commands, "cli", this.locale);
-    const maxUsage = entries.reduce((max, entry) => Math.max(max, entry.usage.length), 0);
     this.io.print(`  ${t(this.locale, "help.title")}`);
     for (const entry of entries) {
-      this.io.print(`  ${entry.usage.padEnd(maxUsage + 2)}${entry.description}`);
+      this.io.print(`  ${entry.usage}`);
+      this.io.print(`      ${entry.description}`);
+      if (entry.example !== undefined) {
+        this.io.print(`      ${t(this.locale, "help.example_label")}: ${entry.example}`);
+      }
     }
   }
 

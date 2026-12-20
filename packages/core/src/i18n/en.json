@@ -1,11 +1,12 @@
 {
   "help.title": "Available commands:",
-  "help.cmd.set": "Create a reminder",
-  "help.cmd.list": "List pending reminders",
-  "help.cmd.edit": "Edit a reminder",
-  "help.cmd.del": "Delete one or all reminders",
-  "help.cmd.help": "Show available commands",
-  "help.cmd.setting": "View or change settings",
+  "help.example_label": "Example",
+  "help.cmd.set": "Create a reminder (name, date, time)",
+  "help.cmd.list": "Pending reminders, soonest first",
+  "help.cmd.edit": "Edit a reminder by its number",
+  "help.cmd.del": "Delete one reminder or all",
+  "help.cmd.help": "All commands with examples",
+  "help.cmd.setting": "Language, calendar, timezone, pre-reminder",
   "help.cmd.start": "Show welcome message",
 
   "err.unknown_command": "Unknown command: {command}. Type /help for a list of commands.",

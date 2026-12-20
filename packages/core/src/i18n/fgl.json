@@ -1,11 +1,12 @@
 {
   "help.title": "Dastoor-ha:",
-  "help.cmd.set": "Sakht-e yaadavar",
-  "help.cmd.list": "List-e yaadavar-ha",
-  "help.cmd.edit": "Virayesh-e yaadavar",
-  "help.cmd.del": "Hazf-e yeki ya hame-ye yaadavar-ha",
-  "help.cmd.help": "Namayesh-e dastoor-ha",
-  "help.cmd.setting": "Moshahede va taghyir-e tanzimat",
+  "help.example_label": "Mesal",
+  "help.cmd.set": "Sakht-e yaadavar (esm, tarikh, saat)",
+  "help.cmd.list": "Yaadavar-haye dar entezar, nazdik-tarin aval",
+  "help.cmd.edit": "Virayesh-e yaadavar ba shomare",
+  "help.cmd.del": "Hazf-e yek yaadavar ya hame",
+  "help.cmd.help": "Hame-ye dastoor-ha ba mesal",
+  "help.cmd.setting": "Zaban, taghvim, mantaghe-ye zamani, pish-yaadavari",
   "help.cmd.start": "Payam-e khosh-amad",
 
   "err.unknown_command": "Dastoor-e nashenas: {command}. Baraye didan-e dastoor-ha /help bezan.",
