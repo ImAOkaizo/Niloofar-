@@ -112,3 +112,14 @@ pnpm --filter @niloofar/worker run deploy
 | `GET / PUT /api/settings/:key` | `Authorization: Bearer <API_TOKEN>`                     | Get or update one setting                                  |
 | `GET /api/due?channel=windows` | `Authorization: Bearer <API_TOKEN>`                     | Fetch undelivered notifications for a channel              |
 | `POST /api/ack`                | `Authorization: Bearer <API_TOKEN>`                     | Acknowledge delivered notifications                        |
+
+---
+
+## Short launch command (`nilo`)
+
+```bash
+pnpm --filter @niloofar/cli build
+node packages/cli/dist/main.js shortcut install
+```
+
+`shortcut install` writes `nilo.cmd` (PowerShell, cmd) and `nilo` (Git Bash) into `~/.niloofar/bin` and prints a PowerShell statement that adds that folder to your user PATH once (it never uses `setx`). After opening a new terminal, `nilo` starts the app and `nilo daemon install`, `nilo config show`, `nilo --ascii` work like the long form. The shortcut runs the built `dist/` files, so rebuild with `pnpm --filter @niloofar/cli build` after changing the code, and run `shortcut install` again if Node moves. `shortcut uninstall` removes the files and prints the PowerShell statement that removes the folder from PATH.

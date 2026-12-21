@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { runCli } from "./cliRunner.js";
 
 /** Start the Niloofar CLI (remote API by default, or `--local` for DEV-ONLY JSON storage). */

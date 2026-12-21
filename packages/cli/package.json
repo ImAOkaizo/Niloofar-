@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "nilo": "dist/main.js"
+  },
   "dependencies": {
     "@niloofar/core": "workspace:*",
     "node-notifier": "^12.1.0"

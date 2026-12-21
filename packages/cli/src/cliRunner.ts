@@ -19,6 +19,13 @@ import {
 import { shouldUseAscii, type CliIo } from "./io.js";
 import { createTerminalIo } from "./ui/framedIo.js";
 import {
+  buildAddToPathCommand,
+  buildRemoveFromPathCommand,
+  installShortcut,
+  uninstallShortcut,
+  type ShortcutOptions,
+} from "./shortcut.js";
+import {
   RemoteApiClient,
   RemoteApiError,
   RemoteReminderService,
@@ -29,6 +36,7 @@ import { DevFileStorage } from "./storage/devFile.js";
 
 /** Dependencies injectable into `runCli` for deterministic testing. */
 export interface CliRunnerDeps {
+  shortcut?: ShortcutOptions;
   configStore?: ConfigStore;
   ioFactory?: () => CliIo & { close?: () => void };
   clock?: Clock;
@@ -124,6 +132,56 @@ async function handleConfigSubcommand(
 
   stderr(`  ${t(locale, "cli.config_usage")}`);
   return 1;
+}
+
+async function handleShortcutSubcommand(
+  args: readonly string[],
+  deps: {
+    configStore: ConfigStore;
+    env: NodeJS.ProcessEnv;
+    stdout: (line: string) => void;
+    stderr: (line: string) => void;
+    shortcut?: ShortcutOptions;
+  },
+): Promise<number> {
+  const config = await deps.configStore.load();
+  const locale: CliLocale = config.langCli ?? "en";
+  const sub = args[0];
+  if (args.length !== 1 || (sub !== "install" && sub !== "uninstall")) {
+    deps.stderr(`  ${t(locale, "cli.shortcut_usage")}`);
+    return 1;
+  }
+
+  const options: ShortcutOptions = {
+    niloofarHome: resolveNiloofarHome(deps.env),
+    ...deps.shortcut,
+  };
+  try {
+    if (sub === "install") {
+      const res = await installShortcut(options);
+      if (!res.ok) {
+        deps.stderr(`  ${t(locale, res.code)}`);
+        return 1;
+      }
+      deps.stdout(`  ${t(locale, "cli.shortcut_installed", { dir: res.data.binDir })}`);
+      deps.stdout(`  ${t(locale, "cli.shortcut_path_hint")}`);
+      deps.stdout(`    ${buildAddToPathCommand(res.data.binDir)}`);
+      return 0;
+    }
+
+    const res = await uninstallShortcut(options);
+    if (!res.ok) {
+      deps.stderr(`  ${t(locale, res.code)}`);
+      return 1;
+    }
+    deps.stdout(`  ${t(locale, "cli.shortcut_removed", { dir: res.data.binDir })}`);
+    deps.stdout(`  ${t(locale, "cli.shortcut_path_remove_hint")}`);
+    deps.stdout(`    ${buildRemoveFromPathCommand(res.data.binDir)}`);
+    return 0;
+  } catch {
+    deps.stderr(`  ${t(locale, "err.unexpected")}`);
+    return 1;
+  }
 }
 
 async function handleDaemonSubcommand(
@@ -270,6 +328,16 @@ export async function runCli(
 
   if (argv[0] === "config") {
     return handleConfigSubcommand(argv.slice(1), configStore, env, stdout, stderr);
+  }
+
+  if (argv[0] === "shortcut") {
+    return handleShortcutSubcommand(argv.slice(1), {
+      configStore,
+      env,
+      stdout,
+      stderr,
+      ...(deps.shortcut !== undefined ? { shortcut: deps.shortcut } : {}),
+    });
   }
 
   if (argv[0] === "daemon") {
