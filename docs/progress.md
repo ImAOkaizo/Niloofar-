@@ -1,6 +1,6 @@
 # Niloofar Progress
 
-- **Current milestone:** Milestone 8 (Polish for GitHub) — complete
+- **Current milestone:** Milestone 9 (Daily-use polish) — complete
 - **Done:**
   - M1: Monorepo, strict TS, ESLint/Prettier, CI workflow, `@niloofar/core` skeleton, `en`/`fgl`/`fa` i18n with parity tests
   - M2: Digit normalization, Jalali/Gregorian date & 24h time validation, `Intl`-based timezone ↔ UTC conversion, tokenizer, `CommandRegistry` + `ItemTypeRegistry`, parser, and unit tests
@@ -10,5 +10,6 @@
   - M6: Telegram bot (`grammy` `cloudflare-mod` webhook at `POST /telegram/webhook`, constant-time `WEBHOOK_SECRET` & owner-only checks, pure `TelegramBotHandler`, D1 15-min sessions, button flows for `/start`, `/help`, `/set`, `/list`, `/edit`, `/del`, `/del all`, `/setting`, Persian digits + Jalali defaults, protected `POST /api/telegram/setup` & `GET /api/telegram/status` routes, Vitest suite)
   - M7: Scheduled notifications (pure notification selector/formatter + hiding past reminders from `/list rem`, Worker Cron `* * * * *` Telegram sender + `GET /api/due` & `POST /api/ack` with constant 3-query D1 reads, Windows daemon polling via `node-notifier` + startup missed grouping + `schtasks.exe` `install`/`uninstall`, Vitest suites)
   - M8: Bilingual `README.md` + `README.fa.md`, standalone `docs/commands.md`, `docs/architecture.md`, `LICENSE` (MIT), `.env.example`, GitHub issue/PR templates, Vitest `dist/` exclusion, hidden battery-safe Windows daemon XML + secret-free `daemon.log` + access-denied handling, and Worker deploy prerequisite docs/script (`pnpm --filter @niloofar/worker run deploy`)
-- **Next:** Ready to tag & publish on GitHub.
+  - M9: Reminder numbering restarts at #1 when empty plus a daily cron (`0 3 * * *`) deleting reminders finished over 7 days ago; `/help` with examples and clearer Telegram menu text; framed terminal screens (`FramedIo`) with a lotus home banner; `/home` in terminal and Telegram (`/start` opens it in Telegram); the `nilo` launch command (`shortcut install`)
+- **Next:** Milestone 10 — todo lists, then Milestone 11 — pomodoro.
 - **Known issues / manual steps:** Run `pnpm --filter @niloofar/core build` before `pnpm --filter @niloofar/worker exec wrangler deploy` (or use `pnpm --filter @niloofar/worker run deploy`); re-run `pnpm --filter @niloofar/cli build` and `pnpm --filter @niloofar/cli start daemon install` (in an elevated Windows terminal if Task Scheduler returns access denied) to update the scheduled task to hidden/battery-safe mode.
