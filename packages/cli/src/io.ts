@@ -4,6 +4,18 @@ import { createInterface, type Interface } from "node:readline";
 export interface CliIo {
   print(line: string): void;
   ask(prompt: string): Promise<string | null>;
+  /** True when the I/O layer draws screens inside frames (real terminal only). */
+  readonly framed?: boolean;
+  /** Start buffering printed lines so they can be drawn inside a frame. */
+  beginScreen?(spec: ScreenSpec): void;
+  /** Draw the buffered screen, if any (a prompt via `ask` also ends it). */
+  endScreen?(): void;
+}
+
+/** Title and hint row of one framed screen. */
+export interface ScreenSpec {
+  title: string;
+  hint?: string;
 }
 
 /** Terminal output symbols with `--ascii` fallback. */

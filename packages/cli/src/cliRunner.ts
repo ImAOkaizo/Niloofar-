@@ -16,7 +16,8 @@ import {
   uninstallDaemonTask,
   type DaemonSchedulerOptions,
 } from "./daemon/scheduler.js";
-import { ReadlineCliIo, shouldUseAscii, type CliIo } from "./io.js";
+import { shouldUseAscii, type CliIo } from "./io.js";
+import { createTerminalIo } from "./ui/framedIo.js";
 import {
   RemoteApiClient,
   RemoteApiError,
@@ -298,7 +299,7 @@ export async function runCli(
     // DEV-ONLY local file storage for offline testing when `--local` is explicitly passed.
     const storage = new DevFileStorage();
     const service = new LocalReminderService(storage, clock);
-    const io = deps.ioFactory ? deps.ioFactory() : new ReadlineCliIo();
+    const io = deps.ioFactory ? deps.ioFactory() : createTerminalIo(ascii, env);
     const app = new CliApp({ service, storage, clock, configStore, io, ascii });
     try {
       await app.run();
@@ -321,7 +322,7 @@ export async function runCli(
   });
   const storage = new RemoteStorage(client);
   const service = new RemoteReminderService(client);
-  const io = deps.ioFactory ? deps.ioFactory() : new ReadlineCliIo();
+  const io = deps.ioFactory ? deps.ioFactory() : createTerminalIo(ascii, env);
   const app = new CliApp({ service, storage, clock, configStore, io, ascii });
 
   try {

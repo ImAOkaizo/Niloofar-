@@ -27,6 +27,7 @@ import {
 } from "@niloofar/core";
 import type { ConfigStore } from "./config.js";
 import { createCliSymbols, type CliIo, type CliSymbols } from "./io.js";
+import { buildHomeScreenLines, collectHomeInfo, screenHint } from "./ui/home.js";
 import {
   applySettingValue,
   formatChannelsLabel,
@@ -130,8 +131,7 @@ export class CliApp {
       if (stored !== config.langCli) {
         await this.storage.setSetting("lang.cli", config.langCli);
       }
-      this.io.print(`  ${t(this.locale, "cli.welcome")}`);
-      this.io.print(`  ${t(this.locale, "cli.help_hint")}`);
+      await this.printWelcome();
       return true;
     }
 
@@ -152,8 +152,7 @@ export class CliApp {
     this.locale = chosen;
     await this.configStore.save({ ...config, langCli: chosen });
     await this.storage.setSetting("lang.cli", chosen);
-    this.io.print(`  ${t(chosen, "cli.welcome")}`);
-    this.io.print(`  ${t(chosen, "cli.help_hint")}`);
+    await this.printWelcome();
     return true;
   }
 
@@ -176,7 +175,7 @@ export class CliApp {
         this.handleHelp();
         return false;
       case "start":
-        this.io.print(`  ${t(this.locale, "cli.welcome")}`);
+        await this.printWelcome();
         return false;
       case "setting":
         if (cmd.mode === "menu") {
@@ -201,6 +200,18 @@ export class CliApp {
   }
 
   private handleHelp(): void {
+    this.io.beginScreen?.({
+      title: t(this.locale, "cli.screen_help"),
+      hint: screenHint("help", this.isAscii()),
+    });
+    try {
+      this.helpBody();
+    } finally {
+      this.io.endScreen?.();
+    }
+  }
+
+  private helpBody(): void {
     const entries = getHelpEntries(this.commands, "cli", this.locale);
     this.io.print(`  ${t(this.locale, "help.title")}`);
     for (const entry of entries) {
@@ -210,6 +221,34 @@ export class CliApp {
         this.io.print(`      ${t(this.locale, "help.example_label")}: ${entry.example}`);
       }
     }
+  }
+
+  private isAscii(): boolean {
+    return this.symbols.rule === "-";
+  }
+
+  /** Plain two-line welcome in tests/pipes; the framed lotus home screen in a real terminal. */
+  private async printWelcome(): Promise<void> {
+    if (this.io.framed !== true) {
+      this.io.print(`  ${t(this.locale, "cli.welcome")}`);
+      this.io.print(`  ${t(this.locale, "cli.help_hint")}`);
+      return;
+    }
+    const ascii = this.isAscii();
+    const info = await collectHomeInfo({
+      service: this.service,
+      storage: this.storage,
+      locale: this.locale,
+      now: this.clock.now(),
+    });
+    this.io.beginScreen?.({
+      title: t(this.locale, "cli.screen_home"),
+      hint: screenHint("home", ascii),
+    });
+    for (const line of buildHomeScreenLines(info, ascii)) {
+      this.io.print(line);
+    }
+    this.io.endScreen?.();
   }
 
   private async handleSettingQuick(key: string, value: string): Promise<void> {
@@ -227,6 +266,18 @@ export class CliApp {
   }
 
   private async handleSettingMenu(): Promise<void> {
+    this.io.beginScreen?.({
+      title: t(this.locale, "setting.title"),
+      hint: screenHint("settings", this.isAscii()),
+    });
+    try {
+      await this.settingMenuBody();
+    } finally {
+      this.io.endScreen?.();
+    }
+  }
+
+  private async settingMenuBody(): Promise<void> {
     const settings = await loadCliSettings(this.storage, this.locale);
     const title = t(this.locale, "setting.title");
     const headerPrefix = `  ${this.symbols.rule}${this.symbols.rule} ${title} `;
@@ -419,6 +470,18 @@ export class CliApp {
   }
 
   private async handleListReminders(): Promise<void> {
+    this.io.beginScreen?.({
+      title: t(this.locale, "cli.screen_list"),
+      hint: screenHint("list", this.isAscii()),
+    });
+    try {
+      await this.listRemindersBody();
+    } finally {
+      this.io.endScreen?.();
+    }
+  }
+
+  private async listRemindersBody(): Promise<void> {
     const res = await this.service.list();
     if (!res.ok) {
       this.printError(res.code, res.params);
