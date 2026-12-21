@@ -8,16 +8,17 @@ All interactive commands and menus below derive from `@niloofar/core` (`DEFAULT_
 
 ## Interactive Commands (CLI & Telegram)
 
-| Command    | Syntax                                                                     | Surfaces      | Purpose                                                                                             |
-| ---------- | -------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
-| `/set`     | `/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]`       | CLI, Telegram | Create a reminder. Omitted flags trigger guided prompts (CLI) or inline buttons (Telegram).         |
-| `/list`    | `/list rem`                                                                | CLI, Telegram | List pending reminders sorted ascending by due time (past reminders are hidden).                    |
-| `/edit`    | `/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]` | CLI, Telegram | Update only the specified field(s). Editing `date`, `time`, or `pre` clears prior delivery records. |
-| `/del`     | `/del rem [<id>\|all]`                                                     | CLI, Telegram | Delete one reminder (`y/n` or confirm button), delete all (strong confirm), or list if omitted.     |
-| `/setting` | `/setting [<key> <value>]`                                                 | CLI, Telegram | View all settings or update one setting interactively / inline.                                     |
-| `/help`    | `/help`                                                                    | CLI, Telegram | Display commands registered for the current surface in the active locale.                           |
-| `/start`   | `/start`                                                                   | Telegram      | Show welcome message (with quick-action menu).                                                      |
-| `/exit`    | `/exit`                                                                    | CLI           | Exit the interactive terminal REPL.                                                                 |
+| Command    | Syntax                                                                     | Surfaces      | Purpose                                                                                                        |
+| ---------- | -------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/set`     | `/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]`       | CLI, Telegram | Create a reminder. Omitted flags trigger guided prompts (CLI) or inline buttons (Telegram).                    |
+| `/list`    | `/list rem`                                                                | CLI, Telegram | List pending reminders sorted ascending by due time (past reminders are hidden).                               |
+| `/edit`    | `/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]` | CLI, Telegram | Update only the specified field(s). Editing `date`, `time`, or `pre` clears prior delivery records.            |
+| `/del`     | `/del rem [<id>\|all]`                                                     | CLI, Telegram | Delete one reminder (`y/n` or confirm button), delete all (strong confirm), or list if omitted.                |
+| `/setting` | `/setting [<key> <value>]`                                                 | CLI, Telegram | View all settings or update one setting interactively / inline.                                                |
+| `/help`    | `/help`                                                                    | CLI, Telegram | Display commands registered for the current surface in the active locale.                                      |
+| `/home`    | `/home`                                                                    | CLI, Telegram | Dashboard: today's date, pending reminders and the next reminder (`/start` in Telegram opens the same screen). |
+| `/start`   | `/start`                                                                   | Telegram      | Show welcome message (with quick-action menu).                                                                 |
+| `/exit`    | `/exit`                                                                    | CLI           | Exit the interactive terminal REPL.                                                                            |
 
 ---
 

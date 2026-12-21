@@ -204,6 +204,7 @@ Command names and flags are **always English** across CLI and Telegram; only UI 
 | `/del`     | `/del rem [<id>\|all]`                                                     | CLI, Telegram | Delete one reminder (`y/n` confirm), delete all (`DELETE`/`HAZF` or 2-step button), or list if no ID |
 | `/setting` | `/setting [<key> <value>]`                                                 | CLI, Telegram | View or update settings interactively or directly                                                    |
 | `/help`    | `/help`                                                                    | CLI, Telegram | Show registered commands and usage                                                                   |
+| `/home`    | `/home`                                                                    | CLI, Telegram | Dashboard with today's date, pending reminders and the next reminder                                 |
 | `/start`   | `/start`                                                                   | Telegram      | Show welcome message                                                                                 |
 | `/exit`    | `/exit`                                                                    | CLI           | Exit the interactive terminal REPL                                                                   |
 

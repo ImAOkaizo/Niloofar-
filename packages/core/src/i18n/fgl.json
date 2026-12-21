@@ -8,6 +8,7 @@
   "help.cmd.help": "Hame-ye dastoor-ha ba mesal",
   "help.cmd.setting": "Zaban, taghvim, mantaghe-ye zamani, pish-yaadavari",
   "help.cmd.start": "Payam-e khosh-amad",
+  "help.cmd.home": "Dashboard: emrooz va yaadavar-e bad-i",
 
   "err.unknown_command": "Dastoor-e nashenas: {command}. Baraye didan-e dastoor-ha /help bezan.",
   "err.unknown_type": "Noe item nashenas ast: {type}.",

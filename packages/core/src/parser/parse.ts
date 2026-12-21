@@ -21,6 +21,7 @@ export type DeleteTarget = { mode: "prompt" } | { mode: "all" } | { mode: "one";
 export type ParsedCommand =
   | { kind: "help" }
   | { kind: "start" }
+  | { kind: "home" }
   | { kind: "exit" }
   | { kind: "setting"; mode: "menu" }
   | { kind: "setting"; mode: "set"; key: string; value: string }
@@ -254,7 +255,7 @@ export function parseCommand(
     return err("err.unknown_command", { command: first.value });
   }
 
-  if (cmdName === "help" || cmdName === "start" || cmdName === "exit") {
+  if (cmdName === "help" || cmdName === "start" || cmdName === "home" || cmdName === "exit") {
     if (tokens.length > 1) {
       return err("err.unexpected_arg", { arg: tokens[1]?.value ?? "" });
     }

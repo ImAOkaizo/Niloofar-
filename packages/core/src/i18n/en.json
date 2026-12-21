@@ -8,6 +8,7 @@
   "help.cmd.help": "All commands with examples",
   "help.cmd.setting": "Language, calendar, timezone, pre-reminder",
   "help.cmd.start": "Show welcome message",
+  "help.cmd.home": "Dashboard: today and your next reminder",
 
   "err.unknown_command": "Unknown command: {command}. Type /help for a list of commands.",
   "err.unknown_type": "Unknown item type: {type}.",
@@ -122,6 +123,10 @@
   "cli.daemon_log_path": "Daemon log: {path}",
 
   "tg.welcome": "Hello! I am Niloofar. Choose an action or type a command.",
+  "tg.home_title": "🏠 Home",
+  "tg.home_pending": "⏰ {count} pending",
+  "tg.home_next": "▸ Next: {name} — {when}",
+  "tg.home_none": "▸ Nothing scheduled",
   "tg.choose_type": "What would you like to create?",
   "tg.btn.reminder": "⏰ Reminder",
   "tg.btn.today": "Today",

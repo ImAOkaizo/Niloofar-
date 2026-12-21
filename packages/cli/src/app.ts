@@ -174,6 +174,7 @@ export class CliApp {
       case "help":
         this.handleHelp();
         return false;
+      case "home":
       case "start":
         await this.printWelcome();
         return false;

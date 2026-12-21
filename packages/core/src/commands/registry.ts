@@ -147,6 +147,13 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     surfaces: ["cli", "telegram"],
   },
   {
+    name: "home",
+    kind: "standalone",
+    usage: "/home",
+    descriptionKey: "help.cmd.home",
+    surfaces: ["cli", "telegram"],
+  },
+  {
     name: "start",
     kind: "standalone",
     usage: "/start",

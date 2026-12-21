@@ -192,6 +192,7 @@ describe("Telegram setup & FetchTelegramApi", () => {
       "del",
       "setting",
       "help",
+      "home",
       "start",
     ]);
     expect(buildTelegramCommands("fa").find((c) => c.command === "set")?.description).toBe(
@@ -318,7 +319,7 @@ describe("TelegramBotHandler", () => {
     });
 
     await handler.handleUpdate(makeMsgUpdate(1, "/start"));
-    expect(api.messages.at(-1)?.text).toContain("سلام");
+    expect(api.messages.at(-1)?.text).toContain("صفحه اصلی");
 
     await handler.handleUpdate(makeMsgUpdate(2, "/set"));
     expect(api.messages.at(-1)?.replyMarkup?.inline_keyboard[0]?.[0]?.callback_data).toBe(

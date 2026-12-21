@@ -50,6 +50,7 @@ import {
   formatTgNumber,
   type TgRuntimeSettings,
 } from "./render.js";
+import { formatTelegramHome } from "./home.js";
 import { createTelegramCommandRegistry } from "./setup.js";
 import type {
   TelegramApi,
@@ -285,10 +286,9 @@ export class TelegramBotHandler {
 
     const cmd = parsed.data;
     switch (cmd.kind) {
+      case "home":
       case "start":
-        await this.api.sendMessage(chatId, t(settings.lang, "tg.welcome"), {
-          replyMarkup: buildWelcomeKeyboard(settings.lang),
-        });
+        await this.sendHome(chatId, settings);
         return;
       case "help":
         await this.api.sendMessage(chatId, formatTelegramHelp(this.commands, settings.lang));
@@ -609,6 +609,17 @@ export class TelegramBotHandler {
         replyMarkup: buildConfirmDeleteKeyboard(found.data.id, settings.lang),
       },
     );
+  }
+
+  private async sendHome(chatId: string | number, settings: TgRuntimeSettings): Promise<void> {
+    const now = this.clock.now();
+    const nowMs = now.getTime();
+    const pending = (await this.storage.listReminders()).filter(
+      (item) => Date.parse(item.dueAt) > nowMs,
+    );
+    await this.api.sendMessage(chatId, formatTelegramHome({ settings, now, reminders: pending }), {
+      replyMarkup: buildWelcomeKeyboard(settings.lang),
+    });
   }
 
   private async sendSettingsMenu(

@@ -8,6 +8,7 @@
   "help.cmd.help": "همه دستورها با مثال",
   "help.cmd.setting": "زبان، تقویم، منطقه زمانی، پیش‌یادآوری",
   "help.cmd.start": "نمایش پیام خوش‌آمد",
+  "help.cmd.home": "صفحه اصلی: امروز و یادآور بعدی",
 
   "err.unknown_command": "دستور ناشناخته: {command}. برای دیدن دستورها /help را بزنید.",
   "err.unknown_type": "نوع آیتم ناشناخته است: {type}.",
@@ -78,6 +79,10 @@
   "notify.missed_group": "{count} یادآوری خوانده‌نشده دارید.",
 
   "tg.welcome": "سلام! من نیلوفر هستم. یک گزینه را انتخاب کنید یا دستور بفرستید.",
+  "tg.home_title": "🏠 صفحه اصلی",
+  "tg.home_pending": "⏰ {count} یادآور در انتظار",
+  "tg.home_next": "▸ بعدی: {name} — {when}",
+  "tg.home_none": "▸ چیزی برنامه‌ریزی نشده",
   "tg.choose_type": "چه چیزی می‌خواهید بسازید؟",
   "tg.btn.reminder": "⏰ یادآور",
   "tg.btn.today": "امروز",
