@@ -64,14 +64,14 @@ flowchart LR
 
 ### پیش‌نیازها
 
-| چیزی که لازم دارید | از کجا |
-| --- | --- |
-| Git (همراه Git Bash) | [دانلود](https://git-scm.com/downloads) |
-| Node.js نسخه‌ی 22.19 یا بالاتر (نسخه‌ی LTS) | [دانلود](https://nodejs.org/en/download) |
-| pnpm نسخه‌ی 10 | [راهنمای نصب](https://pnpm.io/installation) یا `npm i -g pnpm@10` |
-| اکانت رایگان Cloudflare | [ثبت‌نام](https://dash.cloudflare.com/sign-up) |
-| ربات تلگرام | در [@BotFather](https://t.me/BotFather) دستور `/newbot` را بزنید و token را نگه دارید |
-| شناسه‌ی عددی تلگرام خودتان | از [@userinfobot](https://t.me/userinfobot) |
+| چیزی که لازم دارید                          | از کجا                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Git (همراه Git Bash)                        | [دانلود](https://git-scm.com/downloads)                                               |
+| Node.js نسخه‌ی 22.19 یا بالاتر (نسخه‌ی LTS) | [دانلود](https://nodejs.org/en/download)                                              |
+| pnpm نسخه‌ی 10                              | [راهنمای نصب](https://pnpm.io/installation) یا `npm i -g pnpm@10`                     |
+| اکانت رایگان Cloudflare                     | [ثبت‌نام](https://dash.cloudflare.com/sign-up)                                        |
+| ربات تلگرام                                 | در [@BotFather](https://t.me/BotFather) دستور `/newbot` را بزنید و token را نگه دارید |
+| شناسه‌ی عددی تلگرام خودتان                  | از [@userinfobot](https://t.me/userinfobot)                                           |
 
 ### ۱. دریافت برنامه
 
