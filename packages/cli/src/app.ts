@@ -4,6 +4,7 @@ import {
   formatDisplayDate,
   formatDisplayTime,
   getHelpEntries,
+  LocalTodoService,
   normalizeDigits,
   parseCommand,
   parseDateInput,
@@ -24,9 +25,18 @@ import {
   type Reminder,
   type ReminderService,
   type Storage,
+  type TodoService,
 } from "@niloofar/core";
 import type { ConfigStore } from "./config.js";
 import { createCliSymbols, type CliIo, type CliSymbols } from "./io.js";
+import {
+  handleDeleteTodoCli,
+  handleEditTodoCli,
+  handleListTodoCli,
+  handleSetTodoCli,
+  handleSetTodoDoneCli,
+  type TodoCliContext,
+} from "./todoCli.js";
 import { buildHomeScreenLines, collectHomeInfo, screenHint } from "./ui/home.js";
 import {
   applySettingValue,
@@ -39,6 +49,7 @@ import {
 /** Construction options for `CliApp`. */
 export interface CliAppOptions {
   service: ReminderService;
+  todoService?: TodoService;
   storage: Storage;
   clock: Clock;
   configStore: ConfigStore;
@@ -79,6 +90,7 @@ function formatDotRow(num: number, label: string, value: string, labelColWidth: 
 /** Interactive REPL application controller shared by terminal entrypoint and unit tests. */
 export class CliApp {
   private readonly service: ReminderService;
+  private readonly todoService: TodoService;
   private readonly storage: Storage;
   private readonly clock: Clock;
   private readonly configStore: ConfigStore;
@@ -90,6 +102,7 @@ export class CliApp {
 
   constructor(options: CliAppOptions) {
     this.service = options.service;
+    this.todoService = options.todoService ?? new LocalTodoService(options.storage, options.clock);
     this.storage = options.storage;
     this.clock = options.clock;
     this.configStore = options.configStore;
@@ -186,16 +199,38 @@ export class CliApp {
         }
         return false;
       case "set":
-        await this.handleSetReminder(cmd.flags);
+        if (cmd.itemType === "todo") {
+          await handleSetTodoCli(this.todoCtx(), cmd.flags);
+        } else {
+          await this.handleSetReminder(cmd.flags);
+        }
         return false;
       case "list":
-        await this.handleListReminders();
+        if (cmd.itemType === "todo") {
+          await handleListTodoCli(this.todoCtx());
+        } else {
+          await this.handleListReminders();
+        }
         return false;
       case "edit":
-        await this.handleEditReminder(cmd.id, cmd.flags);
+        if (cmd.itemType === "todo") {
+          await handleEditTodoCli(this.todoCtx(), cmd.id, cmd.flags);
+        } else {
+          await this.handleEditReminder(cmd.id, cmd.flags);
+        }
         return false;
       case "del":
-        await this.handleDeleteReminder(cmd.target);
+        if (cmd.itemType === "todo") {
+          await handleDeleteTodoCli(this.todoCtx(), cmd.target);
+        } else {
+          await this.handleDeleteReminder(cmd.target);
+        }
+        return false;
+      case "done":
+        await handleSetTodoDoneCli(this.todoCtx(), cmd.listId, cmd.taskId, true);
+        return false;
+      case "undone":
+        await handleSetTodoDoneCli(this.todoCtx(), cmd.listId, cmd.taskId, false);
         return false;
     }
   }
@@ -723,6 +758,20 @@ export class CliApp {
       return;
     }
     this.io.print(`  ${this.symbols.ok} ${t(this.locale, "rem.deleted", { id })}`);
+  }
+
+  private todoCtx(): TodoCliContext {
+    return {
+      todoService: this.todoService,
+      storage: this.storage,
+      io: this.io,
+      symbols: this.symbols,
+      getLocale: () => this.locale,
+      printError: (code, params) => {
+        this.printError(code, params);
+      },
+      isAscii: () => this.isAscii(),
+    };
   }
 
   private printError(code: string, params?: MessageParams): void {

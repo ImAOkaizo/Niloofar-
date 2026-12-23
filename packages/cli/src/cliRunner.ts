@@ -1,4 +1,10 @@
-import { LocalReminderService, t, type Clock, type CliLocale } from "@niloofar/core";
+import {
+  LocalReminderService,
+  LocalTodoService,
+  t,
+  type Clock,
+  type CliLocale,
+} from "@niloofar/core";
 import { CliApp } from "./app.js";
 import {
   FileConfigStore,
@@ -29,6 +35,7 @@ import {
   RemoteApiClient,
   RemoteApiError,
   RemoteReminderService,
+  RemoteTodoService,
   RemoteStorage,
   type FetchLike,
 } from "./remote/client.js";
@@ -367,8 +374,9 @@ export async function runCli(
     // DEV-ONLY local file storage for offline testing when `--local` is explicitly passed.
     const storage = new DevFileStorage();
     const service = new LocalReminderService(storage, clock);
+    const todoService = new LocalTodoService(storage, clock);
     const io = deps.ioFactory ? deps.ioFactory() : createTerminalIo(ascii, env);
-    const app = new CliApp({ service, storage, clock, configStore, io, ascii });
+    const app = new CliApp({ service, todoService, storage, clock, configStore, io, ascii });
     try {
       await app.run();
       return 0;
@@ -390,8 +398,9 @@ export async function runCli(
   });
   const storage = new RemoteStorage(client);
   const service = new RemoteReminderService(client);
+  const todoService = new RemoteTodoService(client);
   const io = deps.ioFactory ? deps.ioFactory() : createTerminalIo(ascii, env);
-  const app = new CliApp({ service, storage, clock, configStore, io, ascii });
+  const app = new CliApp({ service, todoService, storage, clock, configStore, io, ascii });
 
   try {
     await app.run();

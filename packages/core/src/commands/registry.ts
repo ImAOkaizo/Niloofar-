@@ -27,7 +27,7 @@ export interface FlagDefinition {
 /** Registered item type definition so parser stays generic for future types (`note`, `todo`). */
 export interface ItemTypeDefinition {
   type: ItemType | (string & {});
-  supportedVerbs: readonly ("set" | "list" | "edit" | "del")[];
+  supportedVerbs: readonly ("set" | "list" | "edit" | "del" | "done" | "undone")[];
   flags: readonly FlagDefinition[];
 }
 
@@ -97,12 +97,25 @@ export const remItemType: ItemTypeDefinition = {
   ],
 };
 
-/** Built-in M1 commands registered for CLI and Telegram. */
+/** Todo list (`todo`) item type definition for Milestone 10. */
+export const todoItemType: ItemTypeDefinition = {
+  type: "todo",
+  supportedVerbs: ["set", "list", "edit", "del", "done", "undone"],
+  flags: [
+    { key: "name", aliases: ["-name", "-n"] },
+    { key: "date", aliases: ["-date", "-d"], multiTokenDate: true },
+    { key: "tasks", aliases: ["-tasks"] },
+    { key: "add", aliases: ["-add"] },
+    { key: "rm", aliases: ["-rm"] },
+  ],
+};
+
+/** Built-in commands registered for CLI and Telegram. */
 export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
   {
     name: "set",
     kind: "typed",
-    usage: "/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]",
+    usage: "/set <rem|todo> [-name <name>] [-date <date>] ...",
     example: '/set rem -name "azmon fizik" -date 1405 12 25 -time 18:00 -pre 15',
     descriptionKey: "help.cmd.set",
     surfaces: ["cli", "telegram"],
@@ -110,7 +123,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
   {
     name: "list",
     kind: "typed",
-    usage: "/list rem",
+    usage: "/list <rem|todo>",
     example: "/list rem",
     descriptionKey: "help.cmd.list",
     surfaces: ["cli", "telegram"],
@@ -118,7 +131,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
   {
     name: "edit",
     kind: "typed",
-    usage: "/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]",
+    usage: "/edit <rem|todo> <id> [flags]",
     example: "/edit rem 3 -time 19:00",
     descriptionKey: "help.cmd.edit",
     surfaces: ["cli", "telegram"],
@@ -126,9 +139,25 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
   {
     name: "del",
     kind: "typed",
-    usage: "/del rem [<id>|all]",
+    usage: "/del <rem|todo> [<id>|all]",
     example: "/del rem 3",
     descriptionKey: "help.cmd.del",
+    surfaces: ["cli", "telegram"],
+  },
+  {
+    name: "done",
+    kind: "typed",
+    usage: "/done todo <list> <task>",
+    example: "/done todo 1 2",
+    descriptionKey: "help.cmd.done",
+    surfaces: ["cli", "telegram"],
+  },
+  {
+    name: "undone",
+    kind: "typed",
+    usage: "/undone todo <list> <task>",
+    example: "/undone todo 1 2",
+    descriptionKey: "help.cmd.undone",
     surfaces: ["cli", "telegram"],
   },
   {
@@ -178,9 +207,9 @@ export function createDefaultCommandRegistry(): CommandRegistry {
   return registry;
 }
 
-/** Create an ItemTypeRegistry populated with `rem`. */
+/** Create an ItemTypeRegistry populated with `rem` and `todo`. */
 export function createDefaultItemTypeRegistry(): ItemTypeRegistry {
-  return new ItemTypeRegistry().register(remItemType);
+  return new ItemTypeRegistry().register(remItemType).register(todoItemType);
 }
 
 /** Generate localized `/help` entries directly from the command registry. */

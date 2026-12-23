@@ -18,6 +18,8 @@ describe("help examples", () => {
       "list",
       "edit",
       "del",
+      "done",
+      "undone",
       "setting",
     ]);
     for (const entry of withExamples) {

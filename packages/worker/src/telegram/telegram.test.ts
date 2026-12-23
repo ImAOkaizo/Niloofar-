@@ -190,13 +190,15 @@ describe("Telegram setup & FetchTelegramApi", () => {
       "list",
       "edit",
       "del",
+      "done",
+      "undone",
       "setting",
       "help",
       "home",
       "start",
     ]);
     expect(buildTelegramCommands("fa").find((c) => c.command === "set")?.description).toBe(
-      "ساخت یادآور (نام، تاریخ، ساعت)",
+      "ساخت یادآور یا لیست کار",
     );
     expect(api.webhookCalls[0]).toEqual({
       url: "https://niloofar.workers.dev/telegram/webhook",

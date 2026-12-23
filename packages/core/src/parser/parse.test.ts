@@ -226,8 +226,39 @@ describe("command registry & auto-generated /help", () => {
 
     const cliSet = cliHelp.find((entry) => entry.name === "set");
     const tgSet = tgHelp.find((entry) => entry.name === "set");
-    expect(cliSet?.description).toBe("Sakht-e yaadavar (esm, tarikh, saat)");
+    expect(cliSet?.description).toBe("Sakht-e yaadavar ya list-e kar");
     expect(cliSet?.description.startsWith("/set")).toBe(false);
-    expect(tgSet?.description).toBe("ساخت یادآور (نام، تاریخ، ساعت)");
+    expect(tgSet?.description).toBe("ساخت یادآور یا لیست کار");
+  });
+
+  it("parses todo commands, flags, separators, and two-number done/undone", () => {
+    expect(
+      parseCommand('/set todo -name "خرید ۲" -date 1405 10 05 -tasks "berenj # ۲ نان"'),
+    ).toEqual({
+      ok: true,
+      data: {
+        kind: "set",
+        itemType: "todo",
+        flags: { name: "خرید ۲", date: "1405 10 05", tasks: "berenj # ۲ نان" },
+      },
+    });
+    expect(parseCommand('/edit todo 2 -date none -add "۳ سیب" -rm 1')).toEqual({
+      ok: true,
+      data: {
+        kind: "edit",
+        itemType: "todo",
+        id: 2,
+        flags: { date: "none", add: "۳ سیب", rm: "1" },
+      },
+    });
+    expect(parseCommand("/done todo ۲ ۳")).toEqual({
+      ok: true,
+      data: { kind: "done", itemType: "todo", listId: 2, taskId: 3 },
+    });
+    expect(parseCommand("/undone todo 2 3")).toEqual({
+      ok: true,
+      data: { kind: "undone", itemType: "todo", listId: 2, taskId: 3 },
+    });
+    expect(parseCommand("/done rem 1 2").ok).toBe(false);
   });
 });

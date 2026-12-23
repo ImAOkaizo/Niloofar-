@@ -22,6 +22,8 @@ export interface ScreenSpec {
 export interface CliSymbols {
   ok: string;
   rule: string;
+  checked: string;
+  unchecked: string;
 }
 
 /** Determine whether pure-ASCII symbols should be used (via `--ascii` flag). */
@@ -31,7 +33,9 @@ export function shouldUseAscii(argv: readonly string[]): boolean {
 
 /** Build symbol set respecting `--ascii`; CLI emits no ANSI colors (`NO_COLOR`-safe). */
 export function createCliSymbols(ascii: boolean): CliSymbols {
-  return ascii ? { ok: "[ok]", rule: "-" } : { ok: "✔", rule: "─" };
+  return ascii
+    ? { ok: "[ok]", rule: "-", checked: "[x]", unchecked: "[ ]" }
+    : { ok: "✔", rule: "─", checked: "☑", unchecked: "☐" };
 }
 
 /** `node:readline` implementation of `CliIo` supporting interactive TTY, piped input, Ctrl+C, and Ctrl+D. */

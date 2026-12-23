@@ -28,7 +28,9 @@ export type ParsedCommand =
   | { kind: "set"; itemType: string; flags: ParsedFlags }
   | { kind: "list"; itemType: string }
   | { kind: "edit"; itemType: string; id: number; flags: ParsedFlags }
-  | { kind: "del"; itemType: string; target: DeleteTarget };
+  | { kind: "del"; itemType: string; target: DeleteTarget }
+  | { kind: "done"; itemType: string; listId: number; taskId: number }
+  | { kind: "undone"; itemType: string; listId: number; taskId: number };
 
 /** Optional registries injected into `parseCommand` (defaults to built-in M1 registries). */
 export interface ParserRegistries {
@@ -105,8 +107,10 @@ function parseFlags(
       continue;
     }
 
-    // Preserve exact typed characters (including Persian digits) in reminder names.
-    flags[resolved.def.key] = resolved.def.key === "name" ? valueToken.value : normalizedVal;
+    // Preserve exact typed characters (including Persian digits) in names and task text.
+    const preserveDigits =
+      resolved.def.key === "name" || resolved.def.key === "tasks" || resolved.def.key === "add";
+    flags[resolved.def.key] = preserveDigits ? valueToken.value : normalizedVal;
     i += 2;
   }
 
@@ -163,6 +167,42 @@ function parseTypedCommand(
   const itemTypeDef = itemTypes.get(typeToken.value);
   if (itemTypeDef === undefined) {
     return err("err.unknown_type", { type: typeToken.value });
+  }
+
+  if (
+    !itemTypeDef.supportedVerbs.includes(
+      verb as "set" | "list" | "edit" | "del" | "done" | "undone",
+    )
+  ) {
+    return err("err.unknown_command", { command: `/${verb}` });
+  }
+
+  if (verb === "done" || verb === "undone") {
+    const listToken = tokens[2];
+    if (listToken === undefined || isFlagToken(listToken)) {
+      return err("err.missing_id");
+    }
+    const listIdRes = validateReminderId(listToken.value);
+    if (!listIdRes.ok) {
+      return listIdRes;
+    }
+    const taskToken = tokens[3];
+    if (taskToken === undefined || isFlagToken(taskToken)) {
+      return err("err.missing_id");
+    }
+    const taskIdRes = validateReminderId(taskToken.value);
+    if (!taskIdRes.ok) {
+      return taskIdRes;
+    }
+    if (tokens.length > 4) {
+      return err("err.unexpected_arg", { arg: tokens[4]?.value ?? "" });
+    }
+    return ok({
+      kind: verb,
+      itemType: itemTypeDef.type,
+      listId: listIdRes.data,
+      taskId: taskIdRes.data,
+    });
   }
 
   if (verb === "list") {
