@@ -13,8 +13,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @niloofar/core build && pnpm -r test"
+    "typecheck": "pnpm -r typecheck && tsc -p scripts/tsconfig.json --noEmit",
+    "test": "pnpm --filter @niloofar/core build && pnpm -r test && vitest run scripts/setup",
+    "setup:niloofar": "tsx scripts/setup/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

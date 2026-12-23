@@ -76,6 +76,22 @@ pnpm install
 
 Run all the following commands inside this `Niloofar-` folder.
 
+### Quick Setup (Recommended)
+
+After cloning and running `pnpm install`, launch the interactive TypeScript setup wizard (works in Git Bash and PowerShell):
+
+```bash
+pnpm setup:niloofar
+```
+
+Requires Node.js >= 22.19.0 and pnpm 10+. The wizard checks Wrangler login, creates or reuses the D1 database, writes `database_id` to a git-ignored `packages/worker/wrangler.local.toml`, applies remote migrations, deploys the Worker, generates/stores secrets via stdin, calls `/api/telegram/setup`, writes `~/.niloofar/config.json` (mode `0600`), builds the CLI, and optionally installs the Windows daemon.
+
+- Use `--dry-run` to preview without changing anything.
+- Use `--name <suffix>` for a separate Worker, D1 database, wrangler config, and CLI config (note: reusing the same bot token moves the webhook away from your existing bot, and the wizard asks for confirmation).
+- Re-running is safe: completed steps are detected and existing deployments, secrets, CLI config, or daemon are never replaced silently.
+
+---
+
 ### 2. Create the database
 
 The first command opens your browser. Sign in to Cloudflare and click **Allow**.

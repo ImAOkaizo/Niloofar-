@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "deploy": "pnpm --filter @niloofar/core build && wrangler deploy",
+    "deploy": "pnpm --filter @niloofar/core build && pnpm -w exec tsx scripts/setup/deploy.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },

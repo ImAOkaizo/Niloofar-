@@ -12,3 +12,5 @@ coverage/
 !.env.example
 .dev.vars
 .wrangler/
+wrangler.local.toml
+wrangler.local.*.toml

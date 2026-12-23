@@ -5,7 +5,8 @@ compatibility_date = "2025-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "niloofar-db"
-database_id = "d9de0b20-5bd1-4ff4-8a00-05c1e8a68f86"
+# Real database_id is written to git-ignored wrangler.local.toml by: pnpm setup:niloofar
+database_id = "00000000-0000-0000-0000-000000000000"
 
 # Cron triggers: every minute sends Telegram reminder notifications (Milestone 7); 03:00 UTC daily removes reminders finished more than 7 days ago (Milestone 9):
 [triggers]

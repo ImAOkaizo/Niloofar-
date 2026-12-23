@@ -82,6 +82,20 @@ cd Niloofar-
 pnpm install
 ```
 
+### راه‌اندازی سریع با ویزارد (پیشنهادی)
+
+پس از `git clone` و `pnpm install` (نیاز به Node.js >= 22.19.0 و pnpm 10+)، ویزارد تعاملی نصب را اجرا کنید (سازگار با Git Bash و PowerShell):
+
+```bash
+pnpm setup:niloofar
+```
+
+این ویزارد لاگین Wrangler را بررسی می‌کند، دیتابیس D1 را می‌سازد یا دوباره استفاده می‌کند، `database_id` را در فایل git-ignored با نام `packages/worker/wrangler.local.toml` می‌نویسد، migrationهای remote را اعمال می‌کند، Worker را deploy می‌کند، secretها را فقط از طریق `stdin` ذخیره می‌کند، `/api/telegram/setup` را صدا می‌زند، `~/.niloofar/config.json` را می‌نویسد، CLI را build می‌کند و در ویندوز نصب daemon را پیشنهاد می‌دهد.
+
+- `--dry-run`: پیش‌نمایش بدون تغییر دادن هیچ فایلی یا منبعی.
+- `--name <suffix>`: نصب مجزا (اگر از همان توکن ربات استفاده کنید webhook از ربات قبلی منتقل می‌شود و ویزارد تأیید می‌گیرد).
+- اجرای دوباره امن است و بدون تأیید، deployment یا secret یا config قبلی جایگزین نمی‌شود.
+
 از اینجا به بعد همه‌ی دستورها را داخل همین پوشه (`Niloofar-`) اجرا کنید.
 
 ### ۲. ساخت دیتابیس
