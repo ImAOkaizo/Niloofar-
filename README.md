@@ -5,10 +5,11 @@
 
 [فارسی (Persian README)](README.fa.md)
 
-**Niloofar** is a single-owner personal reminder assistant with two synced front-ends powered by one pure TypeScript core and hosted on the **Cloudflare Workers free plan**:
+**Personal reminders and todo lists with the Jalali calendar, in Telegram and the Windows terminal. Self-hosted for free on your own Cloudflare account.**
 
-1. **Terminal REPL & Windows Daemon (`@niloofar/cli`)** — fast command-line interface (`en` / Finglish `fgl`) plus a silent background daemon that pops up Windows toast notifications (`node-notifier`).
-2. **Telegram Bot (`@niloofar/worker`)** — button-driven inline-keyboard experience (`fa` / `en`) backed by Cloudflare D1 and a 1-minute Cron Trigger so notifications still arrive on time when your PC is off.
+- **Telegram bot** (`fa` / `en`): button-driven, and notifications arrive even when your PC is off.
+- **Terminal app** (`en` / Finglish): typed commands, plus optional Windows toast notifications.
+- **One shared database:** what you add in one place shows up in the other.
 
 ---
 
@@ -50,24 +51,22 @@ Read the full technical breakdown in [`docs/architecture.md`](docs/architecture.
 
 ---
 
-## Demo
+## Setup
 
-<!-- Replace the placeholder below once you record a terminal/Telegram demo GIF -->
+Run every command in a **terminal**, one line at a time and in order. On Windows use **Git Bash** (PowerShell is not compatible with some of them).
 
-> **Demo Placeholder:** Record a short terminal + Telegram demo (`docs/demo.gif`) and embed it here (`![Niloofar Demo](docs/demo.gif)`).
+### What you need
 
----
+| Requirement                  | Where to get it                                                           |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| Git (includes Git Bash)      | [Download](https://git-scm.com/downloads)                                 |
+| Node.js 22.19 or newer (LTS) | [Download](https://nodejs.org/en/download)                                |
+| pnpm 10                      | [Install guide](https://pnpm.io/installation) or `npm i -g pnpm@10`       |
+| Free Cloudflare account      | [Sign up](https://dash.cloudflare.com/sign-up)                            |
+| Telegram bot                 | Send `/newbot` to [@BotFather](https://t.me/BotFather) and keep the token |
+| Your numeric Telegram ID     | Ask [@userinfobot](https://t.me/userinfobot)                              |
 
-## Setup & Deployment Guide
-
-### Prerequisites
-
-- **Node.js 20+** and **pnpm 10+** (`corepack enable` or `npm i -g pnpm`)
-- A free **Cloudflare** account (`wrangler login`)
-- A **Telegram bot** created with [`@BotFather`](https://t.me/BotFather)
-- Your numeric **Telegram user ID** (e.g. from `@userinfobot` or a Telegram client)
-
-### 1. Clone & Install
+### 1. Get the code
 
 ```bash
 git clone https://github.com/ImAOkaizo/Niloofar-.git
@@ -75,118 +74,85 @@ cd Niloofar-
 pnpm install
 ```
 
-### 2. Create & Migrate the D1 Database
+Run all the following commands inside this `Niloofar-` folder.
 
-Authenticate Wrangler with Cloudflare and create the D1 database:
+### 2. Create the database
+
+The first command opens your browser. Sign in to Cloudflare and click **Allow**.
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler login
 pnpm --filter @niloofar/worker exec wrangler d1 create niloofar-db
 ```
 
-Copy the returned `database_id` into `packages/worker/wrangler.toml`:
-
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "niloofar-db"
-database_id = "<your-d1-database-id>"
-```
-
-Apply the SQL migrations to your remote D1 database (and optionally local Wrangler state):
+The output contains a `database_id`. If asked to add it to your config automatically, answer no. Open `packages/worker/wrangler.toml` in a text editor, **replace** the existing `database_id` with yours and save. Then create the tables and confirm with `y`:
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler d1 migrations apply niloofar-db --remote
-# Optional, for local `wrangler dev`:
-pnpm --filter @niloofar/worker exec wrangler d1 migrations apply niloofar-db --local
 ```
 
-### 3. Configure Secrets
+### 3. Deploy the server
 
-Generate two long random strings (for `API_TOKEN` and `WEBHOOK_SECRET`), then store all four secrets in Cloudflare Workers (never commit real values):
+```bash
+pnpm --filter @niloofar/worker run deploy
+```
+
+The output ends with an address like `https://niloofar-worker.NAME.workers.dev`. **Write it down.**
+
+### 4. Store the secrets
+
+Generate two random strings (run this twice):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+The first is your `API_TOKEN`, the second your `WEBHOOK_SECRET`. Keep `API_TOKEN` somewhere safe for steps 5 and 6.
+
+Each command below asks for one value. Paste it and press Enter (nothing appears on screen).
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler secret put API_TOKEN
-pnpm --filter @niloofar/worker exec wrangler secret put BOT_TOKEN
 pnpm --filter @niloofar/worker exec wrangler secret put WEBHOOK_SECRET
+pnpm --filter @niloofar/worker exec wrangler secret put BOT_TOKEN
 pnpm --filter @niloofar/worker exec wrangler secret put OWNER_TELEGRAM_ID
 ```
 
-For local `wrangler dev`, copy `packages/worker/.dev.vars.example` to `packages/worker/.dev.vars` (git-ignored) and fill in your local test values. See root [`.env.example`](.env.example) for all environment variable names.
+### 5. Connect Telegram
 
-### 4. Build `@niloofar/core` & Deploy the Worker
-
-`@niloofar/core` exports compiled `./dist/index.js` as its default runtime entry point, so **`@niloofar/core` must be built before deploying with Wrangler**:
+Replace `WORKER_URL` with the address from step 3. The first line waits for you to paste `API_TOKEN` and press Enter.
 
 ```bash
-pnpm --filter @niloofar/core build
-pnpm --filter @niloofar/worker exec wrangler deploy
+read -rs API_TOKEN
+curl -X POST "WORKER_URL/api/telegram/setup" -H "Authorization: Bearer $API_TOKEN"
 ```
 
-_(Or use the workspace script `pnpm --filter @niloofar/worker run deploy`, which runs both steps.)_
+Now open your bot in Telegram and send `/start`.
 
-Note the deployed Worker URL printed by Wrangler, e.g. `https://niloofar-worker.<your-subdomain>.workers.dev`.
+### 6. Set up the terminal app
 
-### 5. Register Telegram Webhook & Command Menu
-
-Niloofar registers the Telegram webhook and `setMyCommands` directly from Cloudflare via a Bearer-protected route (helpful if your local network cannot reach `api.telegram.org` reliably):
-
-```bash
-curl -X POST "https://niloofar-worker.<your-subdomain>.workers.dev/api/telegram/setup" \
-  -H "Authorization: Bearer <your-api-token>"
-```
-
-Verify webhook registration:
-
-```bash
-curl "https://niloofar-worker.<your-subdomain>.workers.dev/api/telegram/status" \
-  -H "Authorization: Bearer <your-api-token>"
-```
-
-Then open your bot in Telegram and send `/start`.
-
-### 6. Build & Configure the Terminal CLI
-
-Build the CLI (automatically builds `@niloofar/core` first):
+Replace `WORKER_URL`. Use the same terminal as step 5.
 
 ```bash
 pnpm --filter @niloofar/cli build
-```
-
-Save your Worker URL and API token once into `~/.niloofar/config.json` (mode `0600`, outside the repo):
-
-```bash
-pnpm --filter @niloofar/cli start config set api-url https://niloofar-worker.<your-subdomain>.workers.dev
-pnpm --filter @niloofar/cli start config set api-token <your-api-token>
-pnpm --filter @niloofar/cli start config show
-```
-
-Launch the interactive terminal REPL:
-
-```bash
+pnpm --filter @niloofar/cli start config set api-url WORKER_URL
+pnpm --filter @niloofar/cli start config set api-token "$API_TOKEN"
 pnpm --filter @niloofar/cli start
 ```
 
-_(You can also run the built CLI from any directory with `node /path/to/repo/packages/cli/dist/main.js`, run in dev mode with `pnpm --filter @niloofar/cli dev`, pass `--ascii` for plain symbols, or pass `--local` for DEV-ONLY `~/.niloofar/dev-data.json` storage.)_
+The last command opens the app. Type `/exit` to leave.
 
-### 7. Install the Windows Notification Daemon
-
-Register logon autostart via Windows Task Scheduler:
+### 7. Windows notifications (optional)
 
 ```bash
 pnpm --filter @niloofar/cli start daemon install
 ```
 
-> **Administrator note:** Creating or deleting a scheduled task on Windows may require an **elevated terminal ("Run as Administrator")** depending on local Windows security policy. If Task Scheduler rejects permission (`Access is denied`), Niloofar shows a clear error telling you to re-run in an elevated terminal.
+If you see `Access is denied`, open the terminal with **Run as Administrator** and try again. To remove it:
 
-How the Windows daemon behaves:
-
-- **Completely hidden:** Uses `~/.niloofar/daemon-launch.vbs` + `wscript.exe` (`SW_HIDE`) so no console window flashes or stays open on login.
-- **Battery & uptime safe:** Configured via Task Scheduler XML with `DisallowStartIfOnBatteries=false`, `StopIfGoingOnBatteries=false`, and `ExecutionTimeLimit=PT0S` (runs continuously on battery or AC without a 72-hour cutoff).
-- **Secret-free logging:** Logs startup, toast deliveries, and sanitized error codes to `~/.niloofar/daemon.log` (API tokens and `Bearer` headers are always stripped).
-- **Foreground & removal commands:**
-  - Debug in foreground: `pnpm --filter @niloofar/cli start daemon run`
-  - Remove startup task & launcher script: `pnpm --filter @niloofar/cli start daemon uninstall`
+```bash
+pnpm --filter @niloofar/cli start daemon uninstall
+```
 
 ---
 
@@ -196,17 +162,34 @@ Command names and flags are **always English** across CLI and Telegram; only UI 
 
 ### Registered Commands (CLI & Telegram)
 
-| Command    | Usage                                                                      | Surfaces      | Description                                                                                          |
-| ---------- | -------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `/set`     | `/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]`       | CLI, Telegram | Create a reminder (guided prompts if flags omitted; inline buttons in Telegram)                      |
-| `/list`    | `/list rem`                                                                | CLI, Telegram | List pending reminders sorted by due time                                                            |
-| `/edit`    | `/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]` | CLI, Telegram | Edit only the chosen field(s); editing date/time/pre resets delivery state                           |
-| `/del`     | `/del rem [<id>\|all]`                                                     | CLI, Telegram | Delete one reminder (`y/n` confirm), delete all (`DELETE`/`HAZF` or 2-step button), or list if no ID |
-| `/setting` | `/setting [<key> <value>]`                                                 | CLI, Telegram | View or update settings interactively or directly                                                    |
-| `/help`    | `/help`                                                                    | CLI, Telegram | Show registered commands and usage                                                                   |
-| `/home`    | `/home`                                                                    | CLI, Telegram | Dashboard with today's date, pending reminders and the next reminder                                 |
-| `/start`   | `/start`                                                                   | Telegram      | Show welcome message                                                                                 |
-| `/exit`    | `/exit`                                                                    | CLI           | Exit the interactive terminal REPL                                                                   |
+| Command    | Usage                          | Where         | Description                                         |
+| ---------- | ------------------------------ | ------------- | --------------------------------------------------- |
+| `/set`     | `/set rem\|todo [flags]`       | CLI, Telegram | Create a reminder or todo list                      |
+| `/list`    | `/list rem\|todo`              | CLI, Telegram | Show reminders or todo lists                        |
+| `/edit`    | `/edit rem\|todo <id> [flags]` | CLI, Telegram | Change only the chosen fields                       |
+| `/del`     | `/del rem\|todo [<id>\|all]`   | CLI, Telegram | Delete one item or all of a type, with confirmation |
+| `/done`    | `/done todo <list> <task>`     | CLI, Telegram | Mark a task done                                    |
+| `/undone`  | `/undone todo <list> <task>`   | CLI, Telegram | Mark a task not done                                |
+| `/setting` | `/setting [<key> <value>]`     | CLI, Telegram | View or change settings                             |
+| `/help`    | `/help`                        | CLI, Telegram | Commands and examples                               |
+| `/home`    | `/home`                        | CLI, Telegram | Today, your next reminder and todo summary          |
+| `/start`   | `/start`                       | Telegram      | Welcome message                                     |
+| `/exit`    | `/exit`                        | CLI           | Leave the terminal app                              |
+
+### `todo` flags
+
+| Flag          | Used with       | Meaning                            |
+| ------------- | --------------- | ---------------------------------- |
+| `-name`, `-n` | `/set`, `/edit` | List name                          |
+| `-date`, `-d` | `/set`, `/edit` | Optional date (`none` for no date) |
+| `-tasks`      | `/set`          | Tasks separated by `#`             |
+| `-add`        | `/edit`         | Add tasks                          |
+| `-rm`         | `/edit`         | Remove a task by number            |
+
+```text
+/set todo -name "shopping" -tasks "rice # oil"
+/done todo 1 2
+```
 
 ### `rem` Flags & Formats
 
@@ -241,16 +224,17 @@ daemon uninstall
 
 ### Worker HTTP Routes
 
-| Route                                               | Auth                                                    | Purpose                                            |
-| --------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------- |
-| `POST /telegram/webhook`                            | `X-Telegram-Bot-Api-Secret-Token` + `OWNER_TELEGRAM_ID` | Telegram webhook (`message` and `callback_query`)  |
-| `POST /api/telegram/setup`                          | `Authorization: Bearer <API_TOKEN>`                     | Register Telegram webhook & localized command menu |
-| `GET /api/telegram/status`                          | `Authorization: Bearer <API_TOKEN>`                     | Inspect Telegram `getWebhookInfo`                  |
-| `GET / POST / DELETE /api/reminders`                | `Authorization: Bearer <API_TOKEN>`                     | List pending, create, or delete all reminders      |
-| `GET / PATCH / DELETE /api/reminders/:id`           | `Authorization: Bearer <API_TOKEN>`                     | Read, partially update, or delete one reminder     |
-| `GET /api/settings`, `GET / PUT /api/settings/:key` | `Authorization: Bearer <API_TOKEN>`                     | Read or update shared settings                     |
-| `GET /api/due?channel=windows`                      | `Authorization: Bearer <API_TOKEN>`                     | Fetch undelivered notifications for a channel      |
-| `POST /api/ack`                                     | `Authorization: Bearer <API_TOKEN>`                     | Acknowledge delivered notifications                |
+| Route                                                   | Auth                                                    | Purpose                                            |
+| ------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------- |
+| `POST /telegram/webhook`                                | `X-Telegram-Bot-Api-Secret-Token` + `OWNER_TELEGRAM_ID` | Telegram webhook (`message` and `callback_query`)  |
+| `POST /api/telegram/setup`                              | `Authorization: Bearer <API_TOKEN>`                     | Register Telegram webhook & localized command menu |
+| `GET /api/telegram/status`                              | `Authorization: Bearer <API_TOKEN>`                     | Inspect Telegram `getWebhookInfo`                  |
+| `GET / POST / DELETE /api/reminders`                    | `Authorization: Bearer <API_TOKEN>`                     | List pending, create, or delete all reminders      |
+| `GET / PATCH / DELETE /api/reminders/:id`               | `Authorization: Bearer <API_TOKEN>`                     | Read, partially update, or delete one reminder     |
+| `GET / POST / DELETE /api/todos` (and `/api/todos/:id`) | `Authorization: Bearer <API_TOKEN>`                     | Manage todo lists                                  |
+| `GET /api/settings`, `GET / PUT /api/settings/:key`     | `Authorization: Bearer <API_TOKEN>`                     | Read or update shared settings                     |
+| `GET /api/due?channel=windows`                          | `Authorization: Bearer <API_TOKEN>`                     | Fetch undelivered notifications for a channel      |
+| `POST /api/ack`                                         | `Authorization: Bearer <API_TOKEN>`                     | Acknowledge delivered notifications                |
 
 ---
 
