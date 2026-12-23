@@ -58,16 +58,22 @@ flowchart LR
 
 ---
 
-## راهنمای نصب و راه‌اندازی کامل
+## راهنمای نصب و راه‌اندازی
+
+همه‌ی دستورها در **ترمینال** اجرا می‌شوند. در ویندوز از **Git Bash** استفاده کنید (PowerShell با بعضی از دستورها سازگار نیست). دستورها را خط به خط و به ترتیب اجرا کنید.
 
 ### پیش‌نیازها
 
-- **Node.js 20+** و **pnpm 10+**
-- اکانت رایگان **Cloudflare** (`wrangler login`)
-- ساخت یک ربات تلگرام از طریق [`@BotFather`](https://t.me/BotFather)
-- داشتن **شناسه عددی تلگرام** (User ID) خودتان
+| چیزی که لازم دارید | از کجا |
+| --- | --- |
+| Git (همراه Git Bash) | [دانلود](https://git-scm.com/downloads) |
+| Node.js نسخه‌ی 22.19 یا بالاتر (نسخه‌ی LTS) | [دانلود](https://nodejs.org/en/download) |
+| pnpm نسخه‌ی 10 | [راهنمای نصب](https://pnpm.io/installation) یا `npm i -g pnpm@10` |
+| اکانت رایگان Cloudflare | [ثبت‌نام](https://dash.cloudflare.com/sign-up) |
+| ربات تلگرام | در [@BotFather](https://t.me/BotFather) دستور `/newbot` را بزنید و token را نگه دارید |
+| شناسه‌ی عددی تلگرام خودتان | از [@userinfobot](https://t.me/userinfobot) |
 
-### ۱. دریافت کد و نصب وابستگی‌ها
+### ۱. دریافت برنامه
 
 ```bash
 git clone https://github.com/ImAOkaizo/Niloofar-.git
@@ -75,118 +81,86 @@ cd Niloofar-
 pnpm install
 ```
 
-### ۲. ساخت دیتابیس D1 و اجرای مایگریشن‌ها
+از اینجا به بعد همه‌ی دستورها را داخل همین پوشه (`Niloofar-`) اجرا کنید.
 
-وارد اکانت Cloudflare شوید و دیتابیس D1 را بسازید:
+### ۲. ساخت دیتابیس
+
+دستور اول مرورگر را باز می‌کند؛ وارد حساب Cloudflare شوید و **Allow** را بزنید.
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler login
 pnpm --filter @niloofar/worker exec wrangler d1 create niloofar-db
 ```
 
-مقدار `database_id` نمایش‌داده‌شده را در فایل `packages/worker/wrangler.toml` قرار دهید:
-
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "niloofar-db"
-database_id = "<your-d1-database-id>"
-```
-
-سپس جدول‌های دیتابیس را روی D1 ریموت (و در صورت نیاز لوکال) بسازید:
+خروجی دستور دوم یک `database_id` دارد. اگر پرسید آن را خودکار به config اضافه کند، «نه» بگویید.
+فایل `packages/worker/wrangler.toml` را با یک ویرایشگر متن باز کنید، مقدار `database_id` موجود را با مقدار خودتان **جایگزین** و فایل را ذخیره کنید. سپس جدول‌ها را بسازید و با `y` تأیید کنید:
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler d1 migrations apply niloofar-db --remote
-# اختیاری، برای تست محلی با wrangler dev:
-pnpm --filter @niloofar/worker exec wrangler d1 migrations apply niloofar-db --local
 ```
 
-### ۳. تنظیم Secretهای Worker
+### ۳. انتشار سرور
 
-دو رشته تصادفی طولانی برای `API_TOKEN` و `WEBHOOK_SECRET` بسازید و هر چهار Secret را در Cloudflare ثبت کنید (هرگز مقادیر واقعی را در مخزن Git ذخیره نکنید):
+```bash
+pnpm --filter @niloofar/worker run deploy
+```
+
+در آخر خروجی آدرسی شبیه `https://niloofar-worker.NAME.workers.dev` می‌بینید. **آن را یادداشت کنید.**
+
+### ۴. ثبت رمزها
+
+اول دو رشته‌ی تصادفی بسازید (این دستور را دو بار اجرا کنید):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+اولی `API_TOKEN` و دومی `WEBHOOK_SECRET` است. `API_TOKEN` را جای امنی نگه دارید، چون در مرحله‌های ۵ و ۶ لازم می‌شود.
+
+هر دستور زیر یک مقدار از شما می‌پرسد. آن را paste کنید و Enter بزنید (چیزی روی صفحه دیده نمی‌شود).
 
 ```bash
 pnpm --filter @niloofar/worker exec wrangler secret put API_TOKEN
-pnpm --filter @niloofar/worker exec wrangler secret put BOT_TOKEN
 pnpm --filter @niloofar/worker exec wrangler secret put WEBHOOK_SECRET
+pnpm --filter @niloofar/worker exec wrangler secret put BOT_TOKEN
 pnpm --filter @niloofar/worker exec wrangler secret put OWNER_TELEGRAM_ID
 ```
 
-برای اجرای محلی با `wrangler dev`، فایل `packages/worker/.dev.vars.example` را با نام `packages/worker/.dev.vars` کپی و تکمیل کنید. فهرست تمام متغیرها در [`.env.example`](.env.example) آمده است.
+### ۵. اتصال تلگرام
 
-### ۴. بیلد گرفتن از `@niloofar/core` و دیپلوی Worker
-
-نقطه ورود پیش‌فرض `@niloofar/core` فایل کامپایل‌شده‌ی `./dist/index.js` است؛ بنابراین **حتماً قبل از اجرای `wrangler deploy` باید پکیج `core` بیلد شده باشد**:
+در دستور زیر `WORKER_URL` را با آدرس مرحله‌ی ۳ عوض کنید. خط اول منتظر می‌ماند تا `API_TOKEN` را paste کنید و Enter بزنید.
 
 ```bash
-pnpm --filter @niloofar/core build
-pnpm --filter @niloofar/worker exec wrangler deploy
+read -rs API_TOKEN
+curl -X POST "WORKER_URL/api/telegram/setup" -H "Authorization: Bearer $API_TOKEN"
 ```
 
-_(یا از اسکریپت `pnpm --filter @niloofar/worker run deploy` استفاده کنید که هر دو مرحله را پشت سر هم انجام می‌دهد.)_
+حالا در تلگرام ربات خود را باز کنید و `/start` بزنید.
 
-آدرس Worker دیپلوشده را که Wrangler چاپ می‌کند یادداشت کنید (مثلاً `https://niloofar-worker.<your-subdomain>.workers.dev`).
+### ۶. تنظیم ترمینال
 
-### ۵. ثبت Webhook و منوی دستورهای تلگرام
-
-ثبت وب‌هوک و دستورهای ربات از سمت سرور Cloudflare انجام می‌شود تا حتی اگر اینترنت سیستم شما مستقیم به `api.telegram.org` دسترسی نداشت، تنظیمات انجام شود:
-
-```bash
-curl -X POST "https://niloofar-worker.<your-subdomain>.workers.dev/api/telegram/setup" \
-  -H "Authorization: Bearer <your-api-token>"
-```
-
-برای اطمینان از وضعیت وب‌هوک:
-
-```bash
-curl "https://niloofar-worker.<your-subdomain>.workers.dev/api/telegram/status" \
-  -H "Authorization: Bearer <your-api-token>"
-```
-
-سپس ربات را در تلگرام باز کنید و `/start` بزنید.
-
-### ۶. بیلد و تنظیم CLI ترمینال
-
-پکیج CLI را بسازید (به‌صورت خودکار ابتدا `@niloofar/core` را هم می‌سازد):
+`WORKER_URL` را عوض کنید. `API_TOKEN` همان مقداری است که در مرحله‌ی ۵ وارد کردید.
 
 ```bash
 pnpm --filter @niloofar/cli build
-```
-
-آدرس Worker و توکن API را یک بار در `~/.niloofar/config.json` (بیرون از مخزن کد) ذخیره کنید:
-
-```bash
-pnpm --filter @niloofar/cli start config set api-url https://niloofar-worker.<your-subdomain>.workers.dev
-pnpm --filter @niloofar/cli start config set api-token <your-api-token>
-pnpm --filter @niloofar/cli start config show
-```
-
-اجرای محیط تعاملی ترمینال:
-
-```bash
+pnpm --filter @niloofar/cli start config set api-url WORKER_URL
+pnpm --filter @niloofar/cli start config set api-token "$API_TOKEN"
 pnpm --filter @niloofar/cli start
 ```
 
-_(همچنین می‌توانید فایل ساخته‌شده را از هر مسیر با `node /path/to/repo/packages/cli/dist/main.js` اجرا کنید، در حالت توسعه از `pnpm --filter @niloofar/cli dev` استفاده کنید، فلگ `--ascii` را برای نمایش ساده بزنید، یا برای تست محلی بدون سرور از `--local` استفاده کنید.)_
+دستور آخر برنامه را باز می‌کند. برای خروج `/exit` را بزنید.
 
-### ۷. نصب سرویس پس‌زمینه اعلان ویندوز (Daemon)
-
-ثبت اجرای خودکار هنگام ورود به ویندوز در Task Scheduler:
+### ۷. اعلان ویندوز (اختیاری)
 
 ```bash
 pnpm --filter @niloofar/cli start daemon install
 ```
 
-> **نکته دسترسی Administrator:** بسته به تنظیمات امنیتی ویندوز، اجرای `daemon install` یا `daemon uninstall` ممکن است نیاز به ترمینال با دسترسی مدیر (**Run as Administrator**) داشته باشد. اگر ویندوز خطای `Access is denied` بدهد، برنامه پیام واضحی برای اجرای دوباره در ترمینال Administrator نمایش می‌دهد.
+اگر خطای `Access is denied` دیدید، ترمینال را با **Run as Administrator** باز کنید و دوباره اجرا کنید. برای حذف:
 
-ویژگی‌های سرویس پس‌زمینه:
-
-- **اجرای کاملاً مخفی (بدون پنجره ترمینال):** از اسکریپت `~/.niloofar/daemon-launch.vbs` و `wscript.exe` (`SW_HIDE`) استفاده می‌کند تا هیچ پنجره کنسولی باز نشود یا چشمک نزند.
-- **اجرا روی باتری و بدون محدودیت زمانی:** با XML مخصوص Task Scheduler تنظیم می‌شود تا روی باتری لپ‌تاپ هم شروع شود و متوقف نشود (`DisallowStartIfOnBatteries=false` و `StopIfGoingOnBatteries=false`) و بدون سقف زمانی ۷۲ ساعته (`ExecutionTimeLimit=PT0S`) فعال بماند.
-- **لاگ بدون افشای رمز:** رویدادهای شروع، نمایش اعلان و کدهای خطا در `~/.niloofar/daemon.log` ذخیره می‌شوند و توکن‌ها به‌طور خودکار به `[REDACTED]` تبدیل می‌شوند.
-- **دستورهای جانبی دیمون:**
-  - اجرای مستقیم در پیش‌زمینه برای دیباگ: `pnpm --filter @niloofar/cli start daemon run`
-  - حذف تسک ویندوز و فایل لانچر: `pnpm --filter @niloofar/cli start daemon uninstall`
+```bash
+pnpm --filter @niloofar/cli start daemon uninstall
+```
 
 ---
 
