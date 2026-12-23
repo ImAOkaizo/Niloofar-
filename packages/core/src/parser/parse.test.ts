@@ -181,6 +181,16 @@ describe("parseCommand", () => {
       params: { flag: "-name" },
     });
     expect(parseCommand("/edit rem")).toEqual({ ok: false, code: "err.missing_id" });
+    expect(parseCommand("/done todo 1")).toEqual({
+      ok: false,
+      code: "err.missing_task_id",
+      params: { cmd: "done" },
+    });
+    expect(parseCommand("/undone todo 1")).toEqual({
+      ok: false,
+      code: "err.missing_task_id",
+      params: { cmd: "undone" },
+    });
     expect(parseCommand("/edit rem abc")).toEqual({
       ok: false,
       code: "err.invalid_id",

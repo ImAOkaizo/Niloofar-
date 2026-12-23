@@ -49,6 +49,7 @@
   "err.unexpected_arg": "Meghdar-e ezafi: {arg}",
   "err.missing_type": "Noe item ra benevis (masalan rem).",
   "err.missing_id": "Shenase-ye yaadavar ra benevis.",
+  "err.missing_task_id": "Shomare-ye task ra benevis. Estefade: /{cmd} todo <list> <task>",
   "err.invalid_name": "Esm bayad bein-e 1 ta 100 harf bashe.",
   "err.invalid_date": "Tarikh eshtebah ast. Format-e dorost: {format}",
   "err.invalid_time": "Saat eshtebah ast. Format-e dorost HH:MM (24 sa'ate) ast.",

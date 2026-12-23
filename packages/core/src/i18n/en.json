@@ -49,6 +49,7 @@
   "err.unexpected_arg": "Unexpected argument: {arg}",
   "err.missing_type": "Missing item type (e.g. rem).",
   "err.missing_id": "Missing reminder ID.",
+  "err.missing_task_id": "Missing task number. Usage: /{cmd} todo <list> <task>",
   "err.invalid_name": "Name must be between 1 and 100 characters.",
   "err.invalid_date": "Invalid date. Expected format: {format}",
   "err.invalid_time": "Invalid time. Expected HH:MM (24-hour).",

@@ -188,7 +188,7 @@ function parseTypedCommand(
     }
     const taskToken = tokens[3];
     if (taskToken === undefined || isFlagToken(taskToken)) {
-      return err("err.missing_id");
+      return err("err.missing_task_id", { cmd: verb });
     }
     const taskIdRes = validateReminderId(taskToken.value);
     if (!taskIdRes.ok) {

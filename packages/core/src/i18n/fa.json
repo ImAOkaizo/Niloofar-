@@ -45,6 +45,7 @@
   "err.unexpected_arg": "مقدار اضافی: {arg}",
   "err.missing_type": "نوع آیتم را وارد کنید (مثلاً rem).",
   "err.missing_id": "شناسه یادآور را وارد کنید.",
+  "err.missing_task_id": "شماره کار را وارد کنید. روش استفاده: /{cmd} todo <list> <task>",
   "err.invalid_name": "نام باید بین ۱ تا ۱۰۰ کاراکتر باشد.",
   "err.invalid_date": "تاریخ نامعتبر است. قالب درست: {format}",
   "err.invalid_time": "ساعت نامعتبر است. قالب درست HH:MM (۲۴ ساعته) است.",

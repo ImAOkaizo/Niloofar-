@@ -141,6 +141,7 @@ export type ErrorCode =
   | "err.unexpected_arg"
   | "err.missing_type"
   | "err.missing_id"
+  | "err.missing_task_id"
   | "err.invalid_name"
   | "err.invalid_date"
   | "err.invalid_time"
