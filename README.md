@@ -66,6 +66,25 @@ Run every command in a **terminal**, one line at a time and in order. On Windows
 | Telegram bot                 | Send `/newbot` to [@BotFather](https://t.me/BotFather) and keep the token |
 | Your numeric Telegram ID     | Ask [@userinfobot](https://t.me/userinfobot)                              |
 
+### Quick setup
+
+Have your bot token and numeric Telegram ID ready, then run:
+
+```bash
+git clone https://github.com/ImAOkaizo/Niloofar-.git
+cd Niloofar-
+pnpm install
+pnpm setup:niloofar
+```
+
+The wizard signs you in to Cloudflare, creates the database, deploys the server, stores your secrets, connects Telegram and configures the terminal app. Answer `y` when it asks to apply migrations. When it finishes, send `/start` to your bot. Open the terminal app any time with `pnpm --filter @niloofar/cli start`.
+
+- `pnpm setup:niloofar --dry-run` previews the steps without changing anything.
+- `--name test` creates a separate installation. Use a **second bot** for it, otherwise your main bot stops receiving messages.
+
+<details>
+<summary>Manual setup (only if you do not want the wizard)</summary>
+
 ### 1. Get the code
 
 ```bash
@@ -75,22 +94,6 @@ pnpm install
 ```
 
 Run all the following commands inside this `Niloofar-` folder.
-
-### Quick Setup (Recommended)
-
-After cloning and running `pnpm install`, launch the interactive TypeScript setup wizard (works in Git Bash and PowerShell):
-
-```bash
-pnpm setup:niloofar
-```
-
-Requires Node.js >= 22.19.0 and pnpm 10+. The wizard checks Wrangler login, creates or reuses the D1 database, writes `database_id` to a git-ignored `packages/worker/wrangler.local.toml`, applies remote migrations, deploys the Worker, generates/stores secrets via stdin, calls `/api/telegram/setup`, writes `~/.niloofar/config.json` (mode `0600`), builds the CLI, and optionally installs the Windows daemon.
-
-- Use `--dry-run` to preview without changing anything.
-- Use `--name <suffix>` for a separate Worker, D1 database, wrangler config, and CLI config (note: reusing the same bot token moves the webhook away from your existing bot, and the wizard asks for confirmation).
-- Re-running is safe: completed steps are detected and existing deployments, secrets, CLI config, or daemon are never replaced silently.
-
----
 
 ### 2. Create the database
 
@@ -169,6 +172,18 @@ If you see `Access is denied`, open the terminal with **Run as Administrator** a
 ```bash
 pnpm --filter @niloofar/cli start daemon uninstall
 ```
+
+</details>
+
+## Troubleshooting
+
+| Problem                                          | What to do                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| A reminder did not arrive                        | Times are 24-hour: half past midnight is `00:30`, `12:30` is noon                         |
+| `Node.js 22.19.0+ is required`                   | Install the current LTS and reopen the terminal                                           |
+| No `workers.dev` subdomain                       | Register one in the Cloudflare dashboard under Workers & Pages, then run the wizard again |
+| The wizard stopped while connecting Telegram     | Run it again. If it cannot find your `API_TOKEN`, answer `y` to replace it                |
+| `Access is denied` when installing notifications | Run the terminal as Administrator                                                         |
 
 ---
 
