@@ -1,24 +1,47 @@
 # Niloofar Command Reference
 
-Command words (`set`, `list`, `edit`, `del`, `setting`, `help`, `start`, `exit`), item types (`rem`), and flags (`-name`, `-n`, `-date`, `-d`, `-time`, `-t`, `-pre`) are **always English** and identical across CLI and Telegram. Only user-facing prompts, responses, and `/help` descriptions are localized (`en` / `fgl` in CLI; `fa` / `en` in Telegram).
+Command words (`set`, `list`, `edit`, `del`, `done`, `undone`, `home`, `setting`, `help`, `start`, `exit`), item types (`rem`, `todo`), and flags (`-name`, `-n`, `-date`, `-d`, `-time`, `-t`, `-pre`, `-tasks`, `-add`, `-rm`) are **always English** and identical across CLI and Telegram. Only user-facing prompts, responses, and `/help` descriptions are localized (`en` / `fgl` in CLI; `fa` / `en` in Telegram).
 
-All interactive commands and menus below derive from `@niloofar/core` (`DEFAULT_COMMANDS` and `remItemType` in `packages/core/src/commands/registry.ts`).
+All interactive commands and menus below derive from `@niloofar/core` (`DEFAULT_COMMANDS` `remItemType` and `todoItemType` in `packages/core/src/commands/registry.ts`).
 
 ---
 
 ## Interactive Commands (CLI & Telegram)
 
-| Command    | Syntax                                                                     | Surfaces      | Purpose                                                                                                        |
-| ---------- | -------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/set`     | `/set rem [-name <name>] [-date <date>] [-time <time>] [-pre <min>]`       | CLI, Telegram | Create a reminder. Omitted flags trigger guided prompts (CLI) or inline buttons (Telegram).                    |
-| `/list`    | `/list rem`                                                                | CLI, Telegram | List pending reminders sorted ascending by due time (past reminders are hidden).                               |
-| `/edit`    | `/edit rem <id> [-name <name>] [-date <date>] [-time <time>] [-pre <min>]` | CLI, Telegram | Update only the specified field(s). Editing `date`, `time`, or `pre` clears prior delivery records.            |
-| `/del`     | `/del rem [<id>\|all]`                                                     | CLI, Telegram | Delete one reminder (`y/n` or confirm button), delete all (strong confirm), or list if omitted.                |
-| `/setting` | `/setting [<key> <value>]`                                                 | CLI, Telegram | View all settings or update one setting interactively / inline.                                                |
-| `/help`    | `/help`                                                                    | CLI, Telegram | Display commands registered for the current surface in the active locale.                                      |
-| `/home`    | `/home`                                                                    | CLI, Telegram | Dashboard: today's date, pending reminders and the next reminder (`/start` in Telegram opens the same screen). |
-| `/start`   | `/start`                                                                   | Telegram      | Show welcome message (with quick-action menu).                                                                 |
-| `/exit`    | `/exit`                                                                    | CLI           | Exit the interactive terminal REPL.                                                                            |
+| Command    | Syntax                         | Surfaces      | Purpose                                                                                                        |
+| ---------- | ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/set`     | `/set rem\|todo [flags]`       | CLI, Telegram | Create a reminder or todo list. Omitted fields are asked for.                                                  |
+| `/list`    | `/list rem\|todo`              | CLI, Telegram | Show reminders or todo lists.                                                                                  |
+| `/edit`    | `/edit rem\|todo <id> [flags]` | CLI, Telegram | Update only the chosen fields. Editing a reminder’s date, time or lead resets its delivery state.              |
+| `/del`     | `/del rem\|todo [<id>\|all]`   | CLI, Telegram | Delete one item or all of a type, with confirmation.                                                           |
+| `/done`    | `/done todo <list> <task>`     | CLI, Telegram | Mark a task done.                                                                                              |
+| `/undone`  | `/undone todo <list> <task>`   | CLI, Telegram | Mark a task not done.                                                                                          |
+| `/setting` | `/setting [<key> <value>]`     | CLI, Telegram | View all settings or update one setting interactively / inline.                                                |
+| `/help`    | `/help`                        | CLI, Telegram | Display commands registered for the current surface in the active locale.                                      |
+| `/home`    | `/home`                        | CLI, Telegram | Dashboard: today's date, pending reminders and the next reminder (`/start` in Telegram opens the same screen). |
+| `/start`   | `/start`                       | Telegram      | Show welcome message (with quick-action menu).                                                                 |
+| `/exit`    | `/exit`                        | CLI           | Exit the interactive terminal REPL.                                                                            |
+
+---
+
+## `todo` Flags
+
+| Flag          | Used with       | Meaning                            |
+| ------------- | --------------- | ---------------------------------- |
+| `-name`, `-n` | `/set`, `/edit` | List name                          |
+| `-date`, `-d` | `/set`, `/edit` | Optional date (`none` for no date) |
+| `-tasks`      | `/set`          | Tasks separated by `#`             |
+| `-add`        | `/edit`         | Add tasks                          |
+| `-rm`         | `/edit`         | Remove a task by number            |
+
+```text
+/set todo -name "shopping" -tasks "rice # oil"
+/list todo
+/done todo 1 2
+/undone todo 1 2
+/edit todo 1 -add "milk"
+/del todo 1
+```
 
 ---
 
@@ -97,21 +120,24 @@ pnpm --filter @niloofar/worker run deploy
 
 ### HTTP Endpoints
 
-| Method & Path                  | Auth Header                                             | Purpose                                                    |
-| ------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------- |
-| `POST /telegram/webhook`       | `X-Telegram-Bot-Api-Secret-Token` + `OWNER_TELEGRAM_ID` | Telegram update webhook (`message`, `callback_query`)      |
-| `POST /api/telegram/setup`     | `Authorization: Bearer <API_TOKEN>`                     | Register webhook & localized `setMyCommands` menu          |
-| `GET /api/telegram/status`     | `Authorization: Bearer <API_TOKEN>`                     | Query Telegram `getWebhookInfo`                            |
-| `GET /api/reminders`           | `Authorization: Bearer <API_TOKEN>`                     | List pending reminders sorted by due time                  |
-| `POST /api/reminders`          | `Authorization: Bearer <API_TOKEN>`                     | Create a reminder                                          |
-| `DELETE /api/reminders`        | `Authorization: Bearer <API_TOKEN>`                     | Delete all reminders (returns the deleted count in `data`) |
-| `GET /api/reminders/:id`       | `Authorization: Bearer <API_TOKEN>`                     | Get one reminder by ID                                     |
-| `PATCH /api/reminders/:id`     | `Authorization: Bearer <API_TOKEN>`                     | Partially update a reminder                                |
-| `DELETE /api/reminders/:id`    | `Authorization: Bearer <API_TOKEN>`                     | Delete one reminder and its delivery records               |
-| `GET /api/settings`            | `Authorization: Bearer <API_TOKEN>`                     | Get all settings                                           |
-| `GET / PUT /api/settings/:key` | `Authorization: Bearer <API_TOKEN>`                     | Get or update one setting                                  |
-| `GET /api/due?channel=windows` | `Authorization: Bearer <API_TOKEN>`                     | Fetch undelivered notifications for a channel              |
-| `POST /api/ack`                | `Authorization: Bearer <API_TOKEN>`                     | Acknowledge delivered notifications                        |
+| Method & Path                         | Auth Header                                             | Purpose                                                    |
+| ------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `POST /telegram/webhook`              | `X-Telegram-Bot-Api-Secret-Token` + `OWNER_TELEGRAM_ID` | Telegram update webhook (`message`, `callback_query`)      |
+| `POST /api/telegram/setup`            | `Authorization: Bearer <API_TOKEN>`                     | Register webhook & localized `setMyCommands` menu          |
+| `GET /api/telegram/status`            | `Authorization: Bearer <API_TOKEN>`                     | Query Telegram `getWebhookInfo`                            |
+| `GET /api/reminders`                  | `Authorization: Bearer <API_TOKEN>`                     | List pending reminders sorted by due time                  |
+| `POST /api/reminders`                 | `Authorization: Bearer <API_TOKEN>`                     | Create a reminder                                          |
+| `DELETE /api/reminders`               | `Authorization: Bearer <API_TOKEN>`                     | Delete all reminders (returns the deleted count in `data`) |
+| `GET /api/reminders/:id`              | `Authorization: Bearer <API_TOKEN>`                     | Get one reminder by ID                                     |
+| `PATCH /api/reminders/:id`            | `Authorization: Bearer <API_TOKEN>`                     | Partially update a reminder                                |
+| `DELETE /api/reminders/:id`           | `Authorization: Bearer <API_TOKEN>`                     | Delete one reminder and its delivery records               |
+| `GET / POST / DELETE /api/todos`      | `Authorization: Bearer <API_TOKEN>`                     | List, create, or delete all todo lists                     |
+| `GET / PATCH / DELETE /api/todos/:id` | `Authorization: Bearer <API_TOKEN>`                     | Read, update, or delete one todo list                      |
+| `PATCH /api/todos/:id/items/:task`    | `Authorization: Bearer <API_TOKEN>`                     | Mark a task done or not done                               |
+| `GET /api/settings`                   | `Authorization: Bearer <API_TOKEN>`                     | Get all settings                                           |
+| `GET / PUT /api/settings/:key`        | `Authorization: Bearer <API_TOKEN>`                     | Get or update one setting                                  |
+| `GET /api/due?channel=windows`        | `Authorization: Bearer <API_TOKEN>`                     | Fetch undelivered notifications for a channel              |
+| `POST /api/ack`                       | `Authorization: Bearer <API_TOKEN>`                     | Acknowledge delivered notifications                        |
 
 ---
 
