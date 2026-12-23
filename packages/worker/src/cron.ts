@@ -106,12 +106,30 @@ export const DAILY_CLEANUP_CRON = "0 3 * * *";
 /** Reminders whose due time is older than this many days are removed by the daily cleanup. */
 export const FINISHED_REMINDER_RETENTION_DAYS = 7;
 
-/** Delete reminders that finished more than a week ago (constant number of D1 queries). */
+/** Delete reminders and completed todo lists finished over a week ago (isolated errors). */
 export async function handleDailyCleanup(
   env: WorkerEnv,
   clock: Clock = systemClock,
 ): Promise<number> {
   const storage = new D1Storage(env.DB);
-  const cutoffMs = clock.now().getTime() - FINISHED_REMINDER_RETENTION_DAYS * 24 * 60 * 60_000;
-  return storage.deleteRemindersDueBefore(new Date(cutoffMs).toISOString());
+  const cutoffIso = new Date(
+    clock.now().getTime() - FINISHED_REMINDER_RETENTION_DAYS * 24 * 60 * 60_000,
+  ).toISOString();
+  const secrets = [env.BOT_TOKEN, env.WEBHOOK_SECRET, env.API_TOKEN];
+
+  let removedReminders = 0;
+  try {
+    removedReminders = await storage.deleteRemindersDueBefore(cutoffIso);
+  } catch (error) {
+    console.error(`Daily reminder cleanup failed: ${sanitizeCronError(error, secrets)}`);
+  }
+
+  let removedTodoLists = 0;
+  try {
+    removedTodoLists = await storage.deleteCompletedTodoListsBefore(cutoffIso);
+  } catch (error) {
+    console.error(`Daily todo cleanup failed: ${sanitizeCronError(error, secrets)}`);
+  }
+
+  return removedReminders + removedTodoLists;
 }

@@ -8,7 +8,7 @@ export type TgLocale = "fa" | "en";
 export type Locale = CliLocale | TgLocale;
 
 /** Registered item types in Niloofar (extensible in future milestones). */
-export type ItemType = "rem";
+export type ItemType = "rem" | "todo";
 
 /** Supported calendar systems for date input and display. */
 export type CalendarType = "jalali" | "gregorian";
@@ -41,6 +41,47 @@ export interface UpdateReminderPatch {
   name?: string;
   dueAt?: string;
   leadMin?: number | null;
+}
+
+/** Task item in a todo list; id is 1..n per list (never reused; D1 PK is (list_id, id)). */
+export interface TodoItem {
+  id: number;
+  listId: number;
+  text: string;
+  done: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Persisted todo list entity (dueDate is date-only Gregorian YYYY-MM-DD or null). */
+export interface TodoList {
+  id: number;
+  name: string;
+  dueDate: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: TodoItem[];
+}
+
+/** Input required to create a new todo list. */
+export interface CreateTodoListInput {
+  name: string;
+  dueDate?: string | null;
+  tasks?: string[];
+}
+
+/** Partial patch for editing a todo list (name, date, add/remove tasks). */
+export interface UpdateTodoListPatch {
+  name?: string;
+  dueDate?: string | null;
+  addTasks?: string[];
+  removeItemIds?: number[];
+}
+
+/** Storage-level patch including the computed completedAt state. */
+export interface UpdateTodoListStoragePatch extends UpdateTodoListPatch {
+  completedAt?: string | null;
 }
 
 /** Delivery log entry preventing duplicate notifications per channel/kind. */
@@ -105,6 +146,10 @@ export type ErrorCode =
   | "err.invalid_time"
   | "err.invalid_pre"
   | "err.invalid_id"
+  | "err.invalid_task"
+  | "err.too_many_tasks"
+  | "err.todo_not_found"
+  | "err.task_not_found"
   | "err.past"
   | "err.not_found"
   | "err.invalid_setting_key"

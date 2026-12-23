@@ -15,6 +15,7 @@ import {
   RemoteApiClient,
   RemoteApiError,
   RemoteReminderService,
+  RemoteTodoService,
   RemoteStorage,
   type FetchLike,
 } from "./client.js";
@@ -212,6 +213,94 @@ describe("RemoteReminderService & RemoteStorage", () => {
     });
     const serviceOffline = new RemoteReminderService(offlineClient);
     expect(await serviceOffline.list()).toEqual({ ok: false, code: "err.network" });
+  });
+
+  it("calls /api/todos routes and rejects server-only todo cleanup in RemoteStorage", async () => {
+    const sampleList = {
+      id: 1,
+      name: "kharid",
+      dueDate: "2026-12-26",
+      completedAt: null,
+      createdAt: "2026-12-20T09:00:00.000Z",
+      updatedAt: "2026-12-20T09:00:00.000Z",
+      items: [
+        {
+          id: 1,
+          listId: 1,
+          text: "berenj",
+          done: false,
+          createdAt: "2026-12-20T09:00:00.000Z",
+          updatedAt: "2026-12-20T09:00:00.000Z",
+        },
+      ],
+    };
+    const seen: string[] = [];
+    const client = new RemoteApiClient({
+      baseUrl: "https://worker.example",
+      token: "tok",
+      fetchImpl: (url, init) => {
+        seen.push(`${init?.method ?? "GET"} ${url}`);
+        if (url.endsWith("/api/todos/1/items/1") && init?.method === "PATCH") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: sampleList }), { status: 200 }),
+          );
+        }
+        if (url.endsWith("/api/todos") && init?.method === "GET") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: [sampleList] }), { status: 200 }),
+          );
+        }
+        if (url.endsWith("/api/todos") && init?.method === "POST") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: sampleList }), { status: 201 }),
+          );
+        }
+        if (url.endsWith("/api/todos/1") && init?.method === "PATCH") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: sampleList }), { status: 200 }),
+          );
+        }
+        if (url.endsWith("/api/todos/1") && init?.method === "DELETE") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: null }), { status: 200 }),
+          );
+        }
+        if (url.endsWith("/api/todos") && init?.method === "DELETE") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, data: 1 }), { status: 200 }),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ok: false, code: "err.todo_not_found", params: { id: 9 } }),
+            {
+              status: 404,
+            },
+          ),
+        );
+      },
+    });
+
+    const todoService = new RemoteTodoService(client);
+    const storage = new RemoteStorage(client);
+    expect(await todoService.create({ name: "kharid", tasks: ["berenj"] })).toEqual({
+      ok: true,
+      data: sampleList,
+    });
+    expect(await todoService.list()).toEqual({ ok: true, data: [sampleList] });
+    expect(await todoService.update(1, { name: "kharid" })).toEqual({ ok: true, data: sampleList });
+    expect(await todoService.setItemDone(1, 1, true)).toEqual({ ok: true, data: sampleList });
+    expect(await todoService.get(9)).toEqual({
+      ok: false,
+      code: "err.todo_not_found",
+      params: { id: 9 },
+    });
+    expect(await todoService.delete(1)).toEqual({ ok: true, data: undefined });
+    expect(await todoService.deleteAll()).toEqual({ ok: true, data: 1 });
+    await expect(
+      storage.deleteCompletedTodoListsBefore("2026-12-13T09:00:00.000Z"),
+    ).rejects.toThrow("deleteCompletedTodoListsBefore");
+    expect(seen).toContain("PATCH https://worker.example/api/todos/1/items/1");
   });
 });
 

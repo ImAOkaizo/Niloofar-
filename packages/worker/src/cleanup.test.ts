@@ -81,10 +81,12 @@ describe("D1 numbering reset and daily cleanup", () => {
       clockAt("2026-12-20T09:00:00.000Z"),
     );
     expect(removed).toBe(3);
-    expect(db.statements).toHaveLength(3);
+    expect(db.statements).toHaveLength(5);
     expect(db.statements[0]?.params).toEqual(["2026-12-13T09:00:00.000Z"]);
     expect(db.statements[1]?.params).toEqual(["2026-12-13T09:00:00.000Z"]);
     expect(db.statements[2]?.sql).toBe(RESET_SQL);
+    expect(db.statements[3]?.params).toEqual(["2026-12-13T09:00:00.000Z"]);
+    expect(db.statements[4]?.params).toEqual(["2026-12-13T09:00:00.000Z"]);
   });
 
   it("does not reset numbering when the cleanup deleted nothing", async () => {
@@ -94,7 +96,62 @@ describe("D1 numbering reset and daily cleanup", () => {
       clockAt("2026-12-20T09:00:00.000Z"),
     );
     expect(removed).toBe(0);
-    expect(db.statements).toHaveLength(2);
+    expect(db.statements).toHaveLength(4);
+  });
+
+  it("resets todo list numbering only when todo cleanup deletes rows", async () => {
+    const db = new RecordingD1((sql) =>
+      sql.startsWith("DELETE FROM todo_lists WHERE completed_at IS NOT NULL") ? 2 : 0,
+    );
+    expect(await new D1Storage(db).deleteCompletedTodoListsBefore("2026-12-13T09:00:00.000Z")).toBe(
+      2,
+    );
+    expect(db.statements.map((item) => item.sql)).toEqual([
+      "DELETE FROM todo_items WHERE list_id IN (SELECT id FROM todo_lists WHERE completed_at IS NOT NULL AND completed_at < ?)",
+      "DELETE FROM todo_lists WHERE completed_at IS NOT NULL AND completed_at < ?",
+      "DELETE FROM sqlite_sequence WHERE name = 'todo_lists' AND NOT EXISTS (SELECT 1 FROM todo_lists)",
+    ]);
+  });
+
+  it("isolates reminder cleanup and todo cleanup failures from each other", async () => {
+    const errSpy = { messages: [] as string[] };
+    const origError = console.error;
+    console.error = (msg: unknown) => {
+      errSpy.messages.push(String(msg));
+    };
+    try {
+      const failReminderDb: D1DatabaseLike = {
+        prepare(query: string): D1PreparedStatementLike {
+          const sql = query.replace(/\s+/g, " ").trim();
+          const stmt: D1PreparedStatementLike = {
+            bind: () => stmt,
+            first: () => Promise.resolve(null),
+            all: () => Promise.resolve({ results: [], success: true, meta: {} }),
+            run: () => {
+              if (sql.includes("deliveries")) {
+                return Promise.reject(new Error("reminder boom"));
+              }
+              return Promise.resolve({
+                results: [],
+                success: true,
+                meta: {
+                  changes: sql.startsWith("DELETE FROM todo_lists WHERE completed_at") ? 1 : 0,
+                },
+              });
+            },
+          };
+          return stmt;
+        },
+      };
+      const removed = await handleDailyCleanup(
+        { DB: failReminderDb, API_TOKEN: "t" },
+        clockAt("2026-12-20T09:00:00.000Z"),
+      );
+      expect(removed).toBe(1);
+      expect(errSpy.messages.some((m) => m.includes("Daily reminder cleanup failed"))).toBe(true);
+    } finally {
+      console.error = origError;
+    }
   });
 
   it("runs the cleanup only for the daily cron expression", async () => {

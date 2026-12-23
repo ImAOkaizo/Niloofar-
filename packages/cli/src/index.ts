@@ -21,6 +21,7 @@ export {
   RemoteApiClient,
   RemoteApiError,
   RemoteReminderService,
+  RemoteTodoService,
   RemoteStorage,
   type FetchLike,
   type RemoteApiClientOptions,

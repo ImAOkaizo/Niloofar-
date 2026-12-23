@@ -1,14 +1,30 @@
 import type { Storage } from "../ports.js";
 import type {
   CreateReminderInput,
+  CreateTodoListInput,
   DeliveryRecord,
   NotificationChannel,
   NotificationKind,
   Reminder,
   SessionRecord,
   SettingKey,
+  TodoItem,
+  TodoList,
   UpdateReminderPatch,
+  UpdateTodoListStoragePatch,
 } from "../types.js";
+
+interface StoredTodoList {
+  list: TodoList;
+  nextItemId: number;
+}
+
+function cloneTodoList(list: TodoList): TodoList {
+  return {
+    ...list,
+    items: list.items.map((item) => ({ ...item })),
+  };
+}
 
 function deliveryKey(
   reminderId: number,
@@ -29,8 +45,11 @@ export class InMemoryStorage implements Storage {
   private readonly settings = new Map<SettingKey, string>();
   private readonly deliveries = new Map<string, DeliveryRecord>();
   private readonly sessions = new Map<string, SessionRecord>();
+  private readonly todoLists = new Map<number, StoredTodoList>();
   // Monotonic ID counter; restarts at 1 only when no reminders remain.
   private nextId = 1;
+  // Monotonic list ID counter; restarts at 1 only when no todo lists remain.
+  private nextTodoListId = 1;
 
   /** Create and persist a new reminder with a strictly monotonic ID. */
   createReminder(input: CreateReminderInput, nowIso: string): Promise<Reminder> {
@@ -181,9 +200,150 @@ export class InMemoryStorage implements Storage {
     return Promise.resolve(count);
   }
 
+  /** Create and persist a todo list with a monotonic list ID and per-list item counter. */
+  createTodoList(input: CreateTodoListInput, nowIso: string): Promise<TodoList> {
+    const id = this.nextTodoListId++;
+    let nextItemId = 1;
+    const items: TodoItem[] = (input.tasks ?? []).map((text) => ({
+      id: nextItemId++,
+      listId: id,
+      text,
+      done: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }));
+    const list: TodoList = {
+      id,
+      name: input.name,
+      dueDate: input.dueDate ?? null,
+      completedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      items,
+    };
+    this.todoLists.set(id, { list, nextItemId });
+    return Promise.resolve(cloneTodoList(list));
+  }
+
+  /** Return all todo lists ordered ascending by ID with items ordered by per-list number. */
+  listTodoLists(): Promise<TodoList[]> {
+    const lists = [...this.todoLists.values()]
+      .sort((a, b) => a.list.id - b.list.id)
+      .map((entry) => cloneTodoList(entry.list));
+    return Promise.resolve(lists);
+  }
+
+  /** Fetch one todo list by ID or null if absent. */
+  getTodoList(id: number): Promise<TodoList | null> {
+    const entry = this.todoLists.get(id);
+    return Promise.resolve(entry === undefined ? null : cloneTodoList(entry.list));
+  }
+
+  /** Update only specified fields of a todo list without reusing deleted task numbers. */
+  updateTodoList(
+    id: number,
+    patch: UpdateTodoListStoragePatch,
+    nowIso: string,
+  ): Promise<TodoList | null> {
+    const entry = this.todoLists.get(id);
+    if (entry === undefined) {
+      return Promise.resolve(null);
+    }
+
+    const list = entry.list;
+    if (patch.name !== undefined) {
+      list.name = patch.name;
+    }
+    if (patch.dueDate !== undefined) {
+      list.dueDate = patch.dueDate;
+    }
+    if (patch.removeItemIds !== undefined && patch.removeItemIds.length > 0) {
+      const removeSet = new Set(patch.removeItemIds);
+      list.items = list.items.filter((item) => !removeSet.has(item.id));
+    }
+    if (patch.addTasks !== undefined && patch.addTasks.length > 0) {
+      for (const text of patch.addTasks) {
+        list.items.push({
+          id: entry.nextItemId++,
+          listId: id,
+          text,
+          done: false,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+    if (patch.completedAt !== undefined) {
+      list.completedAt = patch.completedAt;
+    }
+    list.updatedAt = nowIso;
+    list.items.sort((a, b) => a.id - b.id);
+    return Promise.resolve(cloneTodoList(list));
+  }
+
+  /** Toggle a task's done flag and apply the computed completedAt on its parent list. */
+  setTodoItemDone(
+    listId: number,
+    itemId: number,
+    done: boolean,
+    completedAt: string | null,
+    nowIso: string,
+  ): Promise<TodoList | null> {
+    const entry = this.todoLists.get(listId);
+    if (entry === undefined) {
+      return Promise.resolve(null);
+    }
+    const item = entry.list.items.find((candidate) => candidate.id === itemId);
+    if (item === undefined) {
+      return Promise.resolve(null);
+    }
+    item.done = done;
+    item.updatedAt = nowIso;
+    entry.list.completedAt = completedAt;
+    entry.list.updatedAt = nowIso;
+    return Promise.resolve(cloneTodoList(entry.list));
+  }
+
+  /** Delete one todo list and its items; restart list numbering if no lists remain. */
+  deleteTodoList(id: number): Promise<boolean> {
+    const existed = this.todoLists.delete(id);
+    if (existed) {
+      this.restartTodoNumberingIfEmpty();
+    }
+    return Promise.resolve(existed);
+  }
+
+  /** Delete all todo lists and items and restart list numbering at 1. */
+  deleteAllTodoLists(): Promise<number> {
+    const count = this.todoLists.size;
+    this.todoLists.clear();
+    this.nextTodoListId = 1;
+    return Promise.resolve(count);
+  }
+
+  /** Delete completed todo lists with completedAt < cutoffIso and restart numbering if empty. */
+  deleteCompletedTodoListsBefore(cutoffIso: string): Promise<number> {
+    const cutoffMs = Date.parse(cutoffIso);
+    let count = 0;
+    for (const [id, entry] of this.todoLists.entries()) {
+      if (entry.list.completedAt !== null && Date.parse(entry.list.completedAt) < cutoffMs) {
+        this.todoLists.delete(id);
+        count += 1;
+      }
+    }
+    this.restartTodoNumberingIfEmpty();
+    return Promise.resolve(count);
+  }
+
   private restartNumberingIfEmpty(): void {
     if (this.reminders.size === 0) {
       this.nextId = 1;
+    }
+  }
+
+  private restartTodoNumberingIfEmpty(): void {
+    if (this.todoLists.size === 0) {
+      this.nextTodoListId = 1;
     }
   }
 

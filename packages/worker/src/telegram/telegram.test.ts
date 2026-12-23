@@ -274,6 +274,16 @@ describe("TelegramBotHandler", () => {
       deleteReminder: (id) => storage.deleteReminder(id),
       deleteAllReminders: () => storage.deleteAllReminders(),
       deleteRemindersDueBefore: (cutoffIso) => storage.deleteRemindersDueBefore(cutoffIso),
+      createTodoList: (input, nowIso) => storage.createTodoList(input, nowIso),
+      listTodoLists: () => storage.listTodoLists(),
+      getTodoList: (id) => storage.getTodoList(id),
+      updateTodoList: (id, patch, nowIso) => storage.updateTodoList(id, patch, nowIso),
+      setTodoItemDone: (listId, itemId, done, completedAt, nowIso) =>
+        storage.setTodoItemDone(listId, itemId, done, completedAt, nowIso),
+      deleteTodoList: (id) => storage.deleteTodoList(id),
+      deleteAllTodoLists: () => storage.deleteAllTodoLists(),
+      deleteCompletedTodoListsBefore: (cutoffIso) =>
+        storage.deleteCompletedTodoListsBefore(cutoffIso),
       getSetting: (key) => storage.getSetting(key),
       setSetting: (key, value) => storage.setSetting(key, value),
       getAllSettings: () => {

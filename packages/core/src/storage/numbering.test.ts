@@ -69,4 +69,38 @@ describe("InMemoryStorage numbering and cleanup", () => {
     );
     expect(next.id).toBe(1);
   });
+
+  it("restarts todo list numbering when empty and never reuses deleted task numbers", async () => {
+    const storage = new InMemoryStorage();
+    const first = await storage.createTodoList({ name: "a", tasks: ["t1", "t2"] }, NOW);
+    expect(first.id).toBe(1);
+    expect(first.items.map((item) => item.id)).toEqual([1, 2]);
+
+    const afterRemove = await storage.updateTodoList(1, { removeItemIds: [2] }, NOW);
+    expect(afterRemove?.items.map((item) => item.id)).toEqual([1]);
+
+    const afterAdd = await storage.updateTodoList(1, { addTasks: ["t3"] }, NOW);
+    expect(afterAdd?.items.map((item) => item.id)).toEqual([1, 3]);
+
+    expect(await storage.deleteTodoList(1)).toBe(true);
+    const restarted = await storage.createTodoList({ name: "b", tasks: ["x"] }, NOW);
+    expect(restarted.id).toBe(1);
+    expect(restarted.items.map((item) => item.id)).toEqual([1]);
+  });
+
+  it("deletes only completed todo lists older than cutoff and restarts when empty", async () => {
+    const storage = new InMemoryStorage();
+    await storage.createTodoList({ name: "old-done", tasks: ["a"] }, NOW);
+    await storage.setTodoItemDone(1, 1, true, "2026-12-01T10:00:00.000Z", NOW);
+    await storage.createTodoList({ name: "recent-done", tasks: ["b"] }, NOW);
+    await storage.setTodoItemDone(2, 1, true, "2026-12-19T10:00:00.000Z", NOW);
+    await storage.createTodoList({ name: "open", tasks: ["c"] }, NOW);
+
+    expect(await storage.deleteCompletedTodoListsBefore("2026-12-13T09:00:00.000Z")).toBe(1);
+    expect((await storage.listTodoLists()).map((list) => list.id)).toEqual([2, 3]);
+
+    expect(await storage.deleteAllTodoLists()).toBe(2);
+    const next = await storage.createTodoList({ name: "fresh" }, NOW);
+    expect(next.id).toBe(1);
+  });
 });

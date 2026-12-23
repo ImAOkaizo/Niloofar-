@@ -39,10 +39,36 @@ interface SessionRow {
 }
 
 /** Minimal SQL-aware fake D1Database modeling AUTOINCREMENT, RETURNING, and deliveries/settings. */
+function nullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+interface FakeTodoListRow {
+  id: number;
+  name: string;
+  due_date: string | null;
+  next_item_id: number;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface FakeTodoItemRow {
+  list_id: number;
+  id: number;
+  text: string;
+  done: number;
+  created_at: string;
+  updated_at: string;
+}
+
 class FakeD1Database implements D1DatabaseLike {
   prepareCalls = 0;
   private nextId = 1;
+  private nextTodoListId = 1;
   private readonly reminders = new Map<number, ReminderRow>();
+  private readonly todoLists = new Map<number, FakeTodoListRow>();
+  private readonly todoItems = new Map<string, FakeTodoItemRow>();
   private readonly settings = new Map<string, string>();
   private readonly deliveries = new Map<string, DeliveryRow>();
   private readonly sessions = new Map<string, SessionRow>();
@@ -137,6 +163,63 @@ class FakeD1Database implements D1DatabaseLike {
       return found === undefined ? null : { reminder_id: found.reminder_id };
     }
 
+    if (normalized.startsWith("INSERT INTO todo_lists")) {
+      const id = this.nextTodoListId++;
+      const row: FakeTodoListRow = {
+        id,
+        name: String(params[0]),
+        due_date: nullableString(params[1]),
+        next_item_id: Number(params[2]),
+        completed_at: nullableString(params[3]),
+        created_at: String(params[4]),
+        updated_at: String(params[5]),
+      };
+      this.todoLists.set(id, row);
+      return { ...row };
+    }
+
+    if (
+      normalized ===
+      "SELECT id, name, due_date, next_item_id, completed_at, created_at, updated_at FROM todo_lists WHERE id = ?"
+    ) {
+      const found = this.todoLists.get(Number(params[0]));
+      return found === undefined ? null : { ...found };
+    }
+
+    if (normalized.startsWith("UPDATE todo_lists SET ")) {
+      const match = /^UPDATE todo_lists SET (.+) WHERE id = \? RETURNING/.exec(normalized);
+      if (match === null || match[1] === undefined) {
+        throw new Error(`Unsupported UPDATE todo_lists query: ${normalized}`);
+      }
+      const id = Number(params[params.length - 1]);
+      const existing = this.todoLists.get(id);
+      if (existing === undefined) {
+        return null;
+      }
+      const updated: FakeTodoListRow = { ...existing };
+      match[1]
+        .split(",")
+        .map((part) => part.trim())
+        .forEach((assignment, idx) => {
+          const val = params[idx];
+          if (assignment === "name = ?") {
+            updated.name = String(val);
+          } else if (assignment === "due_date = ?") {
+            updated.due_date = nullableString(val);
+          } else if (assignment === "completed_at = ?") {
+            updated.completed_at = nullableString(val);
+          } else if (assignment === "next_item_id = next_item_id + ?") {
+            updated.next_item_id += Number(val);
+          } else if (assignment === "updated_at = ?") {
+            updated.updated_at = String(val);
+          } else {
+            throw new Error(`Unsupported todo_lists column: ${assignment}`);
+          }
+        });
+      this.todoLists.set(id, updated);
+      return { ...updated };
+    }
+
     if (normalized === "SELECT chat_id, state, expires_at FROM sessions WHERE chat_id = ?") {
       const found = this.sessions.get(String(params[0]));
       return found === undefined ? null : { ...found };
@@ -175,6 +258,38 @@ class FakeD1Database implements D1DatabaseLike {
       const channel = String(params[0]);
       const results = [...this.deliveries.values()]
         .filter((row) => row.channel === channel)
+        .map((row) => ({ ...row }) as unknown as T);
+      return { results, success: true, meta: {} };
+    }
+
+    if (
+      normalized ===
+      "SELECT id, name, due_date, next_item_id, completed_at, created_at, updated_at FROM todo_lists ORDER BY id ASC"
+    ) {
+      const results = [...this.todoLists.values()]
+        .sort((a, b) => a.id - b.id)
+        .map((row) => ({ ...row }) as unknown as T);
+      return { results, success: true, meta: {} };
+    }
+
+    if (
+      normalized ===
+      "SELECT list_id, id, text, done, created_at, updated_at FROM todo_items ORDER BY list_id ASC, id ASC"
+    ) {
+      const results = [...this.todoItems.values()]
+        .sort((a, b) => (a.list_id !== b.list_id ? a.list_id - b.list_id : a.id - b.id))
+        .map((row) => ({ ...row }) as unknown as T);
+      return { results, success: true, meta: {} };
+    }
+
+    if (
+      normalized ===
+      "SELECT list_id, id, text, done, created_at, updated_at FROM todo_items WHERE list_id = ? ORDER BY id ASC"
+    ) {
+      const listId = Number(params[0]);
+      const results = [...this.todoItems.values()]
+        .filter((row) => row.list_id === listId)
+        .sort((a, b) => a.id - b.id)
         .map((row) => ({ ...row }) as unknown as T);
       return { results, success: true, meta: {} };
     }
@@ -248,6 +363,134 @@ class FakeD1Database implements D1DatabaseLike {
     if (normalized === "DELETE FROM sessions WHERE chat_id = ?") {
       const existed = this.sessions.delete(String(params[0]));
       return { results: [], success: true, meta: { changes: existed ? 1 : 0 } };
+    }
+
+    if (
+      normalized.startsWith(
+        "INSERT INTO todo_items (list_id, id, text, done, created_at, updated_at) VALUES ",
+      )
+    ) {
+      for (let i = 0; i < params.length; i += 6) {
+        const listId = Number(params[i]);
+        const id = Number(params[i + 1]);
+        this.todoItems.set(`${String(listId)}:${String(id)}`, {
+          list_id: listId,
+          id,
+          text: String(params[i + 2]),
+          done: Number(params[i + 3]),
+          created_at: String(params[i + 4]),
+          updated_at: String(params[i + 5]),
+        });
+      }
+      return { results: [], success: true, meta: { changes: params.length / 6 } };
+    }
+
+    if (normalized.startsWith("DELETE FROM todo_items WHERE list_id = ? AND id IN (")) {
+      const listId = Number(params[0]);
+      let changes = 0;
+      for (const rawId of params.slice(1)) {
+        if (this.todoItems.delete(`${String(listId)}:${String(Number(rawId))}`)) {
+          changes += 1;
+        }
+      }
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (normalized === "DELETE FROM todo_items WHERE list_id = ?") {
+      const listId = Number(params[0]);
+      let changes = 0;
+      for (const [key, item] of this.todoItems.entries()) {
+        if (item.list_id === listId) {
+          this.todoItems.delete(key);
+          changes += 1;
+        }
+      }
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (normalized === "DELETE FROM todo_items") {
+      const changes = this.todoItems.size;
+      this.todoItems.clear();
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (
+      normalized ===
+      "DELETE FROM todo_items WHERE list_id IN (SELECT id FROM todo_lists WHERE completed_at IS NOT NULL AND completed_at < ?)"
+    ) {
+      const cutoffMs = Date.parse(String(params[0]));
+      let changes = 0;
+      for (const [key, item] of this.todoItems.entries()) {
+        const parent = this.todoLists.get(item.list_id);
+        if (
+          parent !== undefined &&
+          parent.completed_at !== null &&
+          Date.parse(parent.completed_at) < cutoffMs
+        ) {
+          this.todoItems.delete(key);
+          changes += 1;
+        }
+      }
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (
+      normalized === "UPDATE todo_items SET done = ?, updated_at = ? WHERE list_id = ? AND id = ?"
+    ) {
+      const key = `${String(Number(params[2]))}:${String(Number(params[3]))}`;
+      const existing = this.todoItems.get(key);
+      if (existing === undefined) {
+        return { results: [], success: true, meta: { changes: 0 } };
+      }
+      existing.done = Number(params[0]);
+      existing.updated_at = String(params[1]);
+      return { results: [], success: true, meta: { changes: 1 } };
+    }
+
+    if (normalized === "UPDATE todo_lists SET completed_at = ?, updated_at = ? WHERE id = ?") {
+      const existing = this.todoLists.get(Number(params[2]));
+      if (existing === undefined) {
+        return { results: [], success: true, meta: { changes: 0 } };
+      }
+      existing.completed_at = nullableString(params[0]);
+      existing.updated_at = String(params[1]);
+      return { results: [], success: true, meta: { changes: 1 } };
+    }
+
+    if (normalized === "DELETE FROM todo_lists WHERE id = ?") {
+      const id = Number(params[0]);
+      const existed = this.todoLists.delete(id);
+      return { results: [], success: true, meta: { changes: existed ? 1 : 0 } };
+    }
+
+    if (normalized === "DELETE FROM todo_lists") {
+      const changes = this.todoLists.size;
+      this.todoLists.clear();
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (
+      normalized === "DELETE FROM todo_lists WHERE completed_at IS NOT NULL AND completed_at < ?"
+    ) {
+      const cutoffMs = Date.parse(String(params[0]));
+      let changes = 0;
+      for (const [id, list] of this.todoLists.entries()) {
+        if (list.completed_at !== null && Date.parse(list.completed_at) < cutoffMs) {
+          this.todoLists.delete(id);
+          changes += 1;
+        }
+      }
+      return { results: [], success: true, meta: { changes } };
+    }
+
+    if (
+      normalized ===
+      "DELETE FROM sqlite_sequence WHERE name = 'todo_lists' AND NOT EXISTS (SELECT 1 FROM todo_lists)"
+    ) {
+      if (this.todoLists.size === 0) {
+        this.nextTodoListId = 1;
+      }
+      return { results: [], success: true, meta: { changes: 0 } };
     }
 
     if (
@@ -1265,5 +1508,129 @@ describe("Cron Trigger, /api/due, and /api/ack", () => {
     expect(cronOne).toEqual({ skipped: false, checked: 1, sent: 1, failed: 0 });
     expect(db.prepareCalls).toBe(4);
     expect(db.prepareCalls).toBeLessThan(50);
+  });
+
+  it("serves /api/todos CRUD and keeps list query count constant across many lists", async () => {
+    const db = new FakeD1Database();
+    const env: WorkerEnv = { DB: db, API_TOKEN: TEST_TOKEN };
+    const clock = new FakeClock("2026-12-20T09:00:00.000Z");
+
+    // Unauthorized access is blocked before touching D1.
+    const unauth = await handleWorkerRequest(makeRequest("/api/todos"), env, clock);
+    expect(unauth.status).toBe(401);
+    expect(db.prepareCalls).toBe(0);
+
+    // POST /api/todos
+    const createRes = await handleWorkerRequest(
+      makeRequest("/api/todos", {
+        method: "POST",
+        token: TEST_TOKEN,
+        body: { name: "kharid", dueDate: "2026-12-26", tasks: ["berenj", "rob"] },
+      }),
+      env,
+      clock,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as Result<{
+      id: number;
+      items: { id: number; done: boolean }[];
+      completedAt: string | null;
+    }>;
+    expect(created.ok && created.data.id).toBe(1);
+    expect(created.ok && created.data.items.map((item) => item.id)).toEqual([1, 2]);
+
+    // GET /api/todos/:id and 404
+    const getOk = await handleWorkerRequest(
+      makeRequest("/api/todos/1", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(getOk.status).toBe(200);
+    const getMissing = await handleWorkerRequest(
+      makeRequest("/api/todos/99", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(getMissing.status).toBe(404);
+    expect(await getMissing.json()).toEqual({
+      ok: false,
+      code: "err.todo_not_found",
+      params: { id: 99 },
+    });
+
+    // PATCH /api/todos/:id (remove task #2, add task -> must get #3, not #2)
+    const patchRes = await handleWorkerRequest(
+      makeRequest("/api/todos/1", {
+        method: "PATCH",
+        token: TEST_TOKEN,
+        body: { name: "kharid-2", dueDate: null, removeItemIds: [2], addTasks: ["nokhod"] },
+      }),
+      env,
+      clock,
+    );
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as Result<{
+      name: string;
+      dueDate: string | null;
+      items: { id: number; text: string }[];
+    }>;
+    expect(patched.ok && patched.data.name).toBe("kharid-2");
+    expect(patched.ok && patched.data.dueDate).toBeNull();
+    expect(patched.ok && patched.data.items.map((i) => i.id)).toEqual([1, 3]);
+
+    // PATCH /api/todos/:id/items/:itemId
+    const done1 = await handleWorkerRequest(
+      makeRequest("/api/todos/1/items/1", {
+        method: "PATCH",
+        token: TEST_TOKEN,
+        body: { done: true },
+      }),
+      env,
+      clock,
+    );
+    expect(done1.status).toBe(200);
+    const done3 = await handleWorkerRequest(
+      makeRequest("/api/todos/1/items/3", {
+        method: "PATCH",
+        token: TEST_TOKEN,
+        body: { done: true },
+      }),
+      env,
+      clock,
+    );
+    const doneJson = (await done3.json()) as Result<{ completedAt: string | null }>;
+    expect(doneJson.ok && doneJson.data.completedAt).toBe("2026-12-20T09:00:00.000Z");
+
+    // Seed 25 more lists and verify GET /api/todos uses strictly 2 D1 queries.
+    const storage = new D1Storage(db);
+    for (let i = 0; i < 25; i += 1) {
+      await storage.createTodoList(
+        { name: `list-${String(i)}`, tasks: ["a", "b"] },
+        "2026-12-20T09:00:00.000Z",
+      );
+    }
+    db.prepareCalls = 0;
+    const listRes = await handleWorkerRequest(
+      makeRequest("/api/todos", { token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(listRes.status).toBe(200);
+    expect(db.prepareCalls).toBe(2);
+
+    // DELETE /api/todos/:id and DELETE /api/todos
+    const delOne = await handleWorkerRequest(
+      makeRequest("/api/todos/1", { method: "DELETE", token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(delOne.status).toBe(200);
+    const delAll = await handleWorkerRequest(
+      makeRequest("/api/todos", { method: "DELETE", token: TEST_TOKEN }),
+      env,
+      clock,
+    );
+    expect(delAll.status).toBe(200);
+    expect(await delAll.json()).toEqual({ ok: true, data: 25 });
   });
 });

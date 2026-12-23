@@ -2,6 +2,7 @@ import {
   err,
   ok,
   type CreateReminderInput,
+  type CreateTodoListInput,
   type DeliveryAckItem,
   type DeliveryRecord,
   type DueNotification,
@@ -15,7 +16,11 @@ import {
   type SessionRecord,
   type SettingKey,
   type Storage,
+  type TodoList,
+  type TodoService,
   type UpdateReminderPatch,
+  type UpdateTodoListPatch,
+  type UpdateTodoListStoragePatch,
 } from "@niloofar/core";
 
 /** Minimal fetch function signature for HTTP client injection in tests. */
@@ -170,6 +175,69 @@ export class RemoteReminderService implements ReminderService {
   }
 }
 
+/** `TodoService` implementation backed by the remote Worker REST API. */
+export class RemoteTodoService implements TodoService {
+  constructor(private readonly client: RemoteApiClient) {}
+
+  /** Create a new todo list via `POST /api/todos`. */
+  create(input: CreateTodoListInput): Promise<Result<TodoList>> {
+    return this.client.request<TodoList>("POST", "/api/todos", input);
+  }
+
+  /** List all todo lists via `GET /api/todos`. */
+  list(): Promise<Result<TodoList[]>> {
+    return this.client.request<TodoList[]>("GET", "/api/todos");
+  }
+
+  /** Fetch one todo list by ID via `GET /api/todos/:id`. */
+  get(id: number): Promise<Result<TodoList>> {
+    if (!isValidPositiveId(id)) {
+      return Promise.resolve(err("err.invalid_id", { id: String(id) }));
+    }
+    return this.client.request<TodoList>("GET", `/api/todos/${String(id)}`);
+  }
+
+  /** Update selected fields of a todo list via `PATCH /api/todos/:id`. */
+  update(id: number, patch: UpdateTodoListPatch): Promise<Result<TodoList>> {
+    if (!isValidPositiveId(id)) {
+      return Promise.resolve(err("err.invalid_id", { id: String(id) }));
+    }
+    return this.client.request<TodoList>("PATCH", `/api/todos/${String(id)}`, patch);
+  }
+
+  /** Toggle a task's done flag via `PATCH /api/todos/:id/items/:itemId`. */
+  setItemDone(listId: number, itemId: number, done: boolean): Promise<Result<TodoList>> {
+    if (!isValidPositiveId(listId)) {
+      return Promise.resolve(err("err.invalid_id", { id: String(listId) }));
+    }
+    if (!isValidPositiveId(itemId)) {
+      return Promise.resolve(err("err.invalid_id", { id: String(itemId) }));
+    }
+    return this.client.request<TodoList>(
+      "PATCH",
+      `/api/todos/${String(listId)}/items/${String(itemId)}`,
+      { done },
+    );
+  }
+
+  /** Delete one todo list via `DELETE /api/todos/:id`. */
+  async delete(id: number): Promise<Result<void>> {
+    if (!isValidPositiveId(id)) {
+      return err("err.invalid_id", { id: String(id) });
+    }
+    const res = await this.client.request<null>("DELETE", `/api/todos/${String(id)}`);
+    if (!res.ok) {
+      return res;
+    }
+    return ok(undefined);
+  }
+
+  /** Delete all todo lists via `DELETE /api/todos`. */
+  deleteAll(): Promise<Result<number>> {
+    return this.client.request<number>("DELETE", "/api/todos");
+  }
+}
+
 function unwrapOrThrow<T>(res: Result<T>): T {
   if (!res.ok) {
     throw new RemoteApiError(res.code, res.params);
@@ -240,6 +308,103 @@ export class RemoteStorage implements Storage {
   deleteRemindersDueBefore(_cutoffIso: string): Promise<number> {
     return Promise.reject(
       new Error("deleteRemindersDueBefore is not supported by the remote CLI client."),
+    );
+  }
+
+  /** Create a todo list through the remote API. */
+  async createTodoList(input: CreateTodoListInput, _nowIso: string): Promise<TodoList> {
+    return unwrapOrThrow(await this.client.request<TodoList>("POST", "/api/todos", input));
+  }
+
+  /** List all todo lists through the remote API. */
+  async listTodoLists(): Promise<TodoList[]> {
+    return unwrapOrThrow(await this.client.request<TodoList[]>("GET", "/api/todos"));
+  }
+
+  /** Get one todo list through the remote API, returning null on `err.todo_not_found`. */
+  async getTodoList(id: number): Promise<TodoList | null> {
+    const res = await this.client.request<TodoList>("GET", `/api/todos/${String(id)}`);
+    if (!res.ok) {
+      if (res.code === "err.todo_not_found") {
+        return null;
+      }
+      throw new RemoteApiError(res.code, res.params);
+    }
+    return res.data;
+  }
+
+  /** Update a todo list through the remote API, returning null on `err.todo_not_found`. */
+  async updateTodoList(
+    id: number,
+    patch: UpdateTodoListStoragePatch,
+    _nowIso: string,
+  ): Promise<TodoList | null> {
+    const payload: UpdateTodoListPatch = {};
+    if (patch.name !== undefined) {
+      payload.name = patch.name;
+    }
+    if (patch.dueDate !== undefined) {
+      payload.dueDate = patch.dueDate;
+    }
+    if (patch.addTasks !== undefined) {
+      payload.addTasks = patch.addTasks;
+    }
+    if (patch.removeItemIds !== undefined) {
+      payload.removeItemIds = patch.removeItemIds;
+    }
+    const res = await this.client.request<TodoList>("PATCH", `/api/todos/${String(id)}`, payload);
+    if (!res.ok) {
+      if (res.code === "err.todo_not_found") {
+        return null;
+      }
+      throw new RemoteApiError(res.code, res.params);
+    }
+    return res.data;
+  }
+
+  /** Toggle a task's done flag through the remote API, returning null on `err.todo_not_found`. */
+  async setTodoItemDone(
+    listId: number,
+    itemId: number,
+    done: boolean,
+    _completedAt: string | null,
+    _nowIso: string,
+  ): Promise<TodoList | null> {
+    const res = await this.client.request<TodoList>(
+      "PATCH",
+      `/api/todos/${String(listId)}/items/${String(itemId)}`,
+      { done },
+    );
+    if (!res.ok) {
+      if (res.code === "err.todo_not_found") {
+        return null;
+      }
+      throw new RemoteApiError(res.code, res.params);
+    }
+    return res.data;
+  }
+
+  /** Delete one todo list through the remote API. */
+  async deleteTodoList(id: number): Promise<boolean> {
+    const res = await this.client.request<null>("DELETE", `/api/todos/${String(id)}`);
+    if (!res.ok) {
+      if (res.code === "err.todo_not_found") {
+        return false;
+      }
+      throw new RemoteApiError(res.code, res.params);
+    }
+    return true;
+  }
+
+  /** Delete all todo lists through the remote API. */
+  async deleteAllTodoLists(): Promise<number> {
+    return unwrapOrThrow(await this.client.request<number>("DELETE", "/api/todos"));
+  }
+
+  /** Todo cleanup runs on the Worker's daily cron, never from the CLI. */
+  deleteCompletedTodoListsBefore(_cutoffIso: string): Promise<number> {
+    return Promise.reject(
+      new Error("deleteCompletedTodoListsBefore is not supported by the remote CLI client."),
     );
   }
 

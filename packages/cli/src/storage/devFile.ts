@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type {
   CreateReminderInput,
+  CreateTodoListInput,
   DeliveryRecord,
   NotificationChannel,
   NotificationKind,
@@ -13,16 +14,33 @@ import type {
   SessionRecord,
   SettingKey,
   Storage,
+  TodoItem,
+  TodoList,
   UpdateReminderPatch,
+  UpdateTodoListStoragePatch,
 } from "@niloofar/core";
 import { resolveNiloofarHome } from "../config.js";
 
+interface StoredTodoList {
+  list: TodoList;
+  nextItemId: number;
+}
+
 interface DevStorageSnapshot {
   nextId: number;
+  nextTodoListId?: number;
   reminders: Reminder[];
+  todoLists?: StoredTodoList[];
   settings: Partial<Record<SettingKey, string>>;
   deliveries: DeliveryRecord[];
   sessions: SessionRecord[];
+}
+
+function cloneTodoList(list: TodoList): TodoList {
+  return {
+    ...list,
+    items: list.items.map((item) => ({ ...item })),
+  };
 }
 
 function deliveryKey(
@@ -43,7 +61,9 @@ export class DevFileStorage implements Storage {
   readonly filePath: string;
   private loaded = false;
   private nextId = 1;
+  private nextTodoListId = 1;
   private readonly reminders = new Map<number, Reminder>();
+  private readonly todoLists = new Map<number, StoredTodoList>();
   private readonly settings = new Map<SettingKey, string>();
   private readonly deliveries = new Map<string, DeliveryRecord>();
   private readonly sessions = new Map<string, SessionRecord>();
@@ -97,6 +117,28 @@ export class DevFileStorage implements Storage {
           this.deliveries.set(deliveryKey(rec.reminderId, rec.kind, rec.channel), { ...rec });
         }
       }
+      if (
+        typeof data.nextTodoListId === "number" &&
+        Number.isSafeInteger(data.nextTodoListId) &&
+        data.nextTodoListId >= 1
+      ) {
+        this.nextTodoListId = data.nextTodoListId;
+      }
+      if (Array.isArray(data.todoLists)) {
+        for (const rawEntry of data.todoLists) {
+          const entry = rawEntry as StoredTodoList;
+          const cloned = cloneTodoList(entry.list);
+          const maxItemId = cloned.items.reduce((max, item) => Math.max(max, item.id), 0);
+          const nextItemId =
+            Number.isSafeInteger(entry.nextItemId) && entry.nextItemId > maxItemId
+              ? entry.nextItemId
+              : maxItemId + 1;
+          this.todoLists.set(cloned.id, { list: cloned, nextItemId });
+          if (cloned.id >= this.nextTodoListId) {
+            this.nextTodoListId = cloned.id + 1;
+          }
+        }
+      }
       if (Array.isArray(data.sessions)) {
         for (const item of data.sessions) {
           const sess = item as SessionRecord;
@@ -115,7 +157,12 @@ export class DevFileStorage implements Storage {
     }
     const snapshot: DevStorageSnapshot = {
       nextId: this.nextId,
+      nextTodoListId: this.nextTodoListId,
       reminders: [...this.reminders.values()].map((r) => ({ ...r })),
+      todoLists: [...this.todoLists.values()].map((entry) => ({
+        list: cloneTodoList(entry.list),
+        nextItemId: entry.nextItemId,
+      })),
       settings: settingsObj,
       deliveries: [...this.deliveries.values()].map((d) => ({ ...d })),
       sessions: [...this.sessions.values()].map((s) => ({ ...s })),
@@ -305,9 +352,165 @@ export class DevFileStorage implements Storage {
     return count;
   }
 
+  /** Create and persist a todo list with a monotonic list ID and per-list item counter. */
+  async createTodoList(input: CreateTodoListInput, nowIso: string): Promise<TodoList> {
+    await this.ensureLoaded();
+    const id = this.nextTodoListId++;
+    let nextItemId = 1;
+    const items: TodoItem[] = (input.tasks ?? []).map((text) => ({
+      id: nextItemId++,
+      listId: id,
+      text,
+      done: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }));
+    const list: TodoList = {
+      id,
+      name: input.name,
+      dueDate: input.dueDate ?? null,
+      completedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      items,
+    };
+    this.todoLists.set(id, { list, nextItemId });
+    await this.flush();
+    return cloneTodoList(list);
+  }
+
+  /** Return all todo lists ordered ascending by ID. */
+  async listTodoLists(): Promise<TodoList[]> {
+    await this.ensureLoaded();
+    return [...this.todoLists.values()]
+      .sort((a, b) => a.list.id - b.list.id)
+      .map((entry) => cloneTodoList(entry.list));
+  }
+
+  /** Fetch one todo list by ID or null if absent. */
+  async getTodoList(id: number): Promise<TodoList | null> {
+    await this.ensureLoaded();
+    const entry = this.todoLists.get(id);
+    return entry === undefined ? null : cloneTodoList(entry.list);
+  }
+
+  /** Update specified fields of a todo list without reusing deleted task numbers. */
+  async updateTodoList(
+    id: number,
+    patch: UpdateTodoListStoragePatch,
+    nowIso: string,
+  ): Promise<TodoList | null> {
+    await this.ensureLoaded();
+    const entry = this.todoLists.get(id);
+    if (entry === undefined) {
+      return null;
+    }
+
+    const list = entry.list;
+    if (patch.name !== undefined) {
+      list.name = patch.name;
+    }
+    if (patch.dueDate !== undefined) {
+      list.dueDate = patch.dueDate;
+    }
+    if (patch.removeItemIds !== undefined && patch.removeItemIds.length > 0) {
+      const removeSet = new Set(patch.removeItemIds);
+      list.items = list.items.filter((item) => !removeSet.has(item.id));
+    }
+    if (patch.addTasks !== undefined && patch.addTasks.length > 0) {
+      for (const text of patch.addTasks) {
+        list.items.push({
+          id: entry.nextItemId++,
+          listId: id,
+          text,
+          done: false,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+    if (patch.completedAt !== undefined) {
+      list.completedAt = patch.completedAt;
+    }
+    list.updatedAt = nowIso;
+    list.items.sort((a, b) => a.id - b.id);
+    await this.flush();
+    return cloneTodoList(list);
+  }
+
+  /** Toggle a task's done flag and persist the computed completedAt timestamp. */
+  async setTodoItemDone(
+    listId: number,
+    itemId: number,
+    done: boolean,
+    completedAt: string | null,
+    nowIso: string,
+  ): Promise<TodoList | null> {
+    await this.ensureLoaded();
+    const entry = this.todoLists.get(listId);
+    if (entry === undefined) {
+      return null;
+    }
+    const item = entry.list.items.find((candidate) => candidate.id === itemId);
+    if (item === undefined) {
+      return null;
+    }
+    item.done = done;
+    item.updatedAt = nowIso;
+    entry.list.completedAt = completedAt;
+    entry.list.updatedAt = nowIso;
+    await this.flush();
+    return cloneTodoList(entry.list);
+  }
+
+  /** Delete one todo list and its items; restart list numbering if empty. */
+  async deleteTodoList(id: number): Promise<boolean> {
+    await this.ensureLoaded();
+    const existed = this.todoLists.delete(id);
+    if (existed) {
+      this.restartTodoNumberingIfEmpty();
+      await this.flush();
+    }
+    return existed;
+  }
+
+  /** Delete all todo lists and items and restart list numbering at 1. */
+  async deleteAllTodoLists(): Promise<number> {
+    await this.ensureLoaded();
+    const count = this.todoLists.size;
+    this.todoLists.clear();
+    this.nextTodoListId = 1;
+    await this.flush();
+    return count;
+  }
+
+  /** Delete completed todo lists with completedAt < cutoffIso and restart numbering if empty. */
+  async deleteCompletedTodoListsBefore(cutoffIso: string): Promise<number> {
+    await this.ensureLoaded();
+    const cutoffMs = Date.parse(cutoffIso);
+    let count = 0;
+    for (const [id, entry] of this.todoLists.entries()) {
+      if (entry.list.completedAt !== null && Date.parse(entry.list.completedAt) < cutoffMs) {
+        this.todoLists.delete(id);
+        count += 1;
+      }
+    }
+    this.restartTodoNumberingIfEmpty();
+    if (count > 0) {
+      await this.flush();
+    }
+    return count;
+  }
+
   private restartNumberingIfEmpty(): void {
     if (this.reminders.size === 0) {
       this.nextId = 1;
+    }
+  }
+
+  private restartTodoNumberingIfEmpty(): void {
+    if (this.todoLists.size === 0) {
+      this.nextTodoListId = 1;
     }
   }
 
