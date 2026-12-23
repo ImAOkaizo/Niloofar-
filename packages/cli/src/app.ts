@@ -273,6 +273,7 @@ export class CliApp {
     const ascii = this.isAscii();
     const info = await collectHomeInfo({
       service: this.service,
+      todoService: this.todoService,
       storage: this.storage,
       locale: this.locale,
       now: this.clock.now(),

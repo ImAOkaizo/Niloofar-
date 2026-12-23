@@ -201,5 +201,18 @@
   "tg.btn.edit_name": "Name",
   "tg.btn.edit_date": "Date",
   "tg.btn.edit_time": "Time",
-  "tg.btn.edit_pre": "Pre-reminder"
+  "tg.btn.edit_pre": "Pre-reminder",
+  "tg.btn.todo": "📝 Todo list",
+  "tg.todo_list_title": "Todo lists:",
+  "tg.todo_ask_date": "Choose a deadline date (optional):",
+  "tg.todo_enter_custom_date": "Enter date ({calendar}, e.g. {example}) or \"none\":",
+  "tg.btn.none": "None",
+  "tg.btn.todo_add": "➕ Add task",
+  "tg.btn.todo_rename": "✏️ Rename",
+  "tg.btn.todo_date": "📅 Date",
+  "tg.btn.prev": "◀ Prev",
+  "tg.btn.next": "Next ▶",
+  "tg.todo_confirm_delete_all_step1": "Delete ALL todo lists? You will be asked to confirm one more time.",
+  "tg.todo_confirm_delete_all": "Are you sure you want to delete ALL todo lists? This cannot be undone.",
+  "tg.home_todo": "📝 todo: {lists} open lists · {done}/{total} done"
 }

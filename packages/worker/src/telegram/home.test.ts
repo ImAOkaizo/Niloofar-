@@ -113,5 +113,78 @@ describe("Telegram home screen", () => {
     expect(api.sent[0]?.text).toContain("1 pending");
     expect(api.sent[0]?.text).toContain("azmon fizik");
     expect(api.sent[0]?.replyMarkup?.inline_keyboard[0]?.[0]?.callback_data).toBe("set:type:rem");
+    expect(api.sent[0]?.text).not.toContain("open lists");
+  });
+
+  it("shows open todo summary on /home and hides it when all lists are done", () => {
+    const base = {
+      settings: {
+        lang: "en" as const,
+        pre: 30,
+        calendar: "gregorian" as const,
+        tz: "UTC",
+        channels: ["telegram" as const],
+      },
+      now: new Date("2026-12-20T09:00:00.000Z"),
+      reminders: [],
+    };
+    const withOpen = formatTelegramHome({
+      ...base,
+      todoLists: [
+        {
+          id: 1,
+          name: "a",
+          dueDate: null,
+          completedAt: null,
+          createdAt: "2026-12-20T09:00:00.000Z",
+          updatedAt: "2026-12-20T09:00:00.000Z",
+          items: [
+            {
+              id: 1,
+              listId: 1,
+              text: "x",
+              done: true,
+              createdAt: "2026-12-20T09:00:00.000Z",
+              updatedAt: "2026-12-20T09:00:00.000Z",
+            },
+            {
+              id: 2,
+              listId: 1,
+              text: "y",
+              done: false,
+              createdAt: "2026-12-20T09:00:00.000Z",
+              updatedAt: "2026-12-20T09:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
+    expect(withOpen).toContain("1 open lists");
+    expect(withOpen).toContain("1/2 done");
+
+    const onlyDone = formatTelegramHome({
+      ...base,
+      todoLists: [
+        {
+          id: 1,
+          name: "a",
+          dueDate: null,
+          completedAt: "2026-12-20T09:00:00.000Z",
+          createdAt: "2026-12-20T09:00:00.000Z",
+          updatedAt: "2026-12-20T09:00:00.000Z",
+          items: [
+            {
+              id: 1,
+              listId: 1,
+              text: "x",
+              done: true,
+              createdAt: "2026-12-20T09:00:00.000Z",
+              updatedAt: "2026-12-20T09:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
+    expect(onlyDone).not.toContain("open lists");
   });
 });

@@ -51,6 +51,7 @@ import {
   type TgRuntimeSettings,
 } from "./render.js";
 import { formatTelegramHome } from "./home.js";
+import { TelegramTodoFlow } from "./todoFlow.js";
 import { createTelegramCommandRegistry } from "./setup.js";
 import type {
   TelegramApi,
@@ -140,6 +141,7 @@ export class TelegramBotHandler {
   private readonly commands: CommandRegistry;
   private readonly itemTypes: ItemTypeRegistry;
   private readonly service: LocalReminderService;
+  private readonly todoFlow: TelegramTodoFlow;
 
   constructor(deps: TelegramBotHandlerDeps) {
     this.storage = deps.storage;
@@ -149,6 +151,14 @@ export class TelegramBotHandler {
     this.commands = deps.commands ?? createTelegramCommandRegistry();
     this.itemTypes = deps.itemTypes ?? createDefaultItemTypeRegistry();
     this.service = new LocalReminderService(this.storage, this.clock);
+    this.todoFlow = new TelegramTodoFlow({
+      storage: this.storage,
+      clock: this.clock,
+      api: this.api,
+      saveSession: (chatId, state) => this.saveSession(chatId, state),
+      sendOrEdit: (chatId, text, editMessageId, options) =>
+        this.sendOrEdit(chatId, text, editMessageId, options),
+    });
   }
 
   /** Process one Telegram update; ignores any non-owner update before reading storage. */
@@ -301,16 +311,38 @@ export class TelegramBotHandler {
         }
         return;
       case "set":
-        await this.handleSetCommand(chatId, cmd.flags, settings);
+        if (cmd.itemType === "todo") {
+          await this.todoFlow.handleSetCommand(chatId, cmd.flags, settings);
+        } else {
+          await this.handleSetCommand(chatId, cmd.flags, settings);
+        }
         return;
       case "list":
-        await this.sendReminderList(chatId, settings);
+        if (cmd.itemType === "todo") {
+          await this.todoFlow.sendList(chatId, settings);
+        } else {
+          await this.sendReminderList(chatId, settings);
+        }
         return;
       case "edit":
-        await this.handleEditCommand(chatId, cmd.id, cmd.flags, settings);
+        if (cmd.itemType === "todo") {
+          await this.todoFlow.handleEditCommand(chatId, cmd.id, cmd.flags, settings);
+        } else {
+          await this.handleEditCommand(chatId, cmd.id, cmd.flags, settings);
+        }
         return;
       case "del":
-        await this.handleDeleteCommand(chatId, cmd.target, settings);
+        if (cmd.itemType === "todo") {
+          await this.todoFlow.handleDeleteCommand(chatId, cmd.target, settings);
+        } else {
+          await this.handleDeleteCommand(chatId, cmd.target, settings);
+        }
+        return;
+      case "done":
+        await this.todoFlow.handleSetDoneCommand(chatId, cmd.listId, cmd.taskId, true, settings);
+        return;
+      case "undone":
+        await this.todoFlow.handleSetDoneCommand(chatId, cmd.listId, cmd.taskId, false, settings);
         return;
       case "exit":
         // `/exit` is CLI-only and excluded from `this.commands`, kept for exhaustiveness.
@@ -617,9 +649,12 @@ export class TelegramBotHandler {
     const pending = (await this.storage.listReminders()).filter(
       (item) => Date.parse(item.dueAt) > nowMs,
     );
-    await this.api.sendMessage(chatId, formatTelegramHome({ settings, now, reminders: pending }), {
-      replyMarkup: buildWelcomeKeyboard(settings.lang),
-    });
+    const todoLists = await this.storage.listTodoLists();
+    await this.api.sendMessage(
+      chatId,
+      formatTelegramHome({ settings, now, reminders: pending, todoLists }),
+      { replyMarkup: buildWelcomeKeyboard(settings.lang) },
+    );
   }
 
   private async sendSettingsMenu(
@@ -758,6 +793,11 @@ export class TelegramBotHandler {
     state: TelegramSessionState,
     settings: TgRuntimeSettings,
   ): Promise<void> {
+    if (state.flow === "todo_set" || state.flow === "todo_edit") {
+      await this.todoFlow.handleSessionText(chatId, rawText, state, settings);
+      return;
+    }
+
     if (state.flow === "set") {
       await this.handleSetSessionText(chatId, rawText, state, settings);
       return;
@@ -1011,6 +1051,14 @@ export class TelegramBotHandler {
     if (data === "set:type:rem") {
       await this.saveSession(chatId, { flow: "set", step: "name", itemType: "rem" });
       await this.api.editMessageText(chatId, messageId, t(settings.lang, "rem.ask_name"));
+      return;
+    }
+    if (data === "set:type:todo") {
+      await this.todoFlow.startCreate(chatId, settings, messageId);
+      return;
+    }
+    if (data.startsWith("td:")) {
+      await this.todoFlow.handleCallback(chatId, messageId, data, settings);
       return;
     }
 

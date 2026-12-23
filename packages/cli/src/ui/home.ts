@@ -1,11 +1,14 @@
 import {
   formatDisplayTime,
+  summarizeOpenTodos,
   t,
   utcIsoToLocalDateTime,
   type CalendarType,
   type CliLocale,
+  type OpenTodoSummary,
   type ReminderService,
   type Storage,
+  type TodoService,
 } from "@niloofar/core";
 import { loadCliSettings } from "../settings.js";
 import { formatHomeDateLine, formatShortDate } from "./dates.js";
@@ -24,6 +27,7 @@ export interface HomeInfo {
   tz: string;
   pendingCount: number | null;
   next: HomeNextReminder | null;
+  todoSummary?: OpenTodoSummary | null;
 }
 
 const SKY_UNICODE = "·   ✦   ·    ˚    ·   ☾   ·    ✦    ·   ˚   ✦";
@@ -57,6 +61,7 @@ export function screenHint(screen: "help" | "list" | "settings" | "home", ascii:
 /** Gather the live data for the home screen; never throws (offline shows the banner only). */
 export async function collectHomeInfo(params: {
   service: ReminderService;
+  todoService?: TodoService;
   storage: Storage;
   locale: CliLocale;
   now: Date;
@@ -73,6 +78,13 @@ export async function collectHomeInfo(params: {
     const settings = await loadCliSettings(params.storage, params.locale);
     info.calendar = settings.calendar;
     info.tz = settings.tz;
+
+    if (params.todoService !== undefined) {
+      const todoRes = await params.todoService.list();
+      if (todoRes.ok) {
+        info.todoSummary = summarizeOpenTodos(todoRes.data);
+      }
+    }
 
     const res = await params.service.list();
     if (!res.ok) {
@@ -129,6 +141,20 @@ export function buildHomeScreenLines(info: HomeInfo, ascii: boolean): string[] {
       info.next.when;
   } else if (info.pendingCount === 0) {
     right[1] = arrow + " " + t(info.locale, "cli.home_none");
+  }
+  if (
+    info.todoSummary !== undefined &&
+    info.todoSummary !== null &&
+    info.todoSummary.openLists > 0
+  ) {
+    right[2] =
+      bullet +
+      " " +
+      t(info.locale, "cli.home_todo_line", {
+        lists: info.todoSummary.openLists,
+        done: info.todoSummary.doneTasks,
+        total: info.todoSummary.totalTasks,
+      });
   }
 
   let dateLine: string;

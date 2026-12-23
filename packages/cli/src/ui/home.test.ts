@@ -64,4 +64,18 @@ describe("home screen", () => {
     expect(collected.next?.name).toBe("soon");
     expect(collected.next?.when).toContain("18");
   });
+
+  it("shows the open todo line only when open lists exist", () => {
+    const withTodo = buildHomeScreenLines(
+      { ...info, todoSummary: { openLists: 2, doneTasks: 1, totalTasks: 5 } },
+      true,
+    ).join("\n");
+    expect(withTodo).toContain("todo: 2 open lists - 1/5 done");
+
+    const noOpen = buildHomeScreenLines(
+      { ...info, todoSummary: { openLists: 0, doneTasks: 0, totalTasks: 0 } },
+      true,
+    ).join("\n");
+    expect(noOpen).not.toContain("todo:");
+  });
 });

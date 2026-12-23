@@ -137,6 +137,21 @@ export type TelegramSessionState =
   | {
       flow: "setting_pre";
       step: "custom";
+    }
+  | {
+      flow: "todo_set";
+      step: "name" | "date" | "date_custom" | "tasks";
+      name?: string;
+      dueDate?: string | null;
+    }
+  | {
+      flow: "todo_edit";
+      step: "add" | "rename" | "date_custom";
+      listId: number;
+    }
+  | {
+      flow: "todo_del_all";
+      step: "confirm1" | "confirm2";
     };
 
 /** Result of processing one Telegram update. */

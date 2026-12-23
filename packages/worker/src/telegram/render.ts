@@ -174,7 +174,10 @@ export function buildWelcomeKeyboard(locale: TgLocale): TelegramInlineKeyboard {
 export function buildTypeChoiceKeyboard(locale: TgLocale): TelegramInlineKeyboard {
   return {
     inline_keyboard: [
-      [{ text: t(locale, "tg.btn.reminder"), callback_data: "set:type:rem" }],
+      [
+        { text: t(locale, "tg.btn.reminder"), callback_data: "set:type:rem" },
+        { text: t(locale, "tg.btn.todo"), callback_data: "set:type:todo" },
+      ],
       [{ text: t(locale, "tg.btn.cancel"), callback_data: "rem:cancel" }],
     ],
   };

@@ -147,5 +147,18 @@
   "tg.btn.edit_name": "نام",
   "tg.btn.edit_date": "تاریخ",
   "tg.btn.edit_time": "ساعت",
-  "tg.btn.edit_pre": "پیش‌یادآوری"
+  "tg.btn.edit_pre": "پیش‌یادآوری",
+  "tg.btn.todo": "📝 لیست کار",
+  "tg.todo_list_title": "لیست‌های کار:",
+  "tg.todo_ask_date": "تاریخ اختیاری را انتخاب کنید:",
+  "tg.todo_enter_custom_date": "تاریخ را وارد کنید ({calendar}، مثلاً {example}) یا \"none\":",
+  "tg.btn.none": "بدون تاریخ",
+  "tg.btn.todo_add": "➕ افزودن کار",
+  "tg.btn.todo_rename": "✏️ تغییر نام",
+  "tg.btn.todo_date": "📅 تاریخ",
+  "tg.btn.prev": "◀ قبلی",
+  "tg.btn.next": "بعدی ▶",
+  "tg.todo_confirm_delete_all_step1": "همه لیست‌های کار حذف شوند؟ در مرحله بعد تایید نهایی گرفته می‌شود.",
+  "tg.todo_confirm_delete_all": "آیا مطمئن هستید که همه لیست‌های کار حذف شوند؟ این کار قابل بازگشت نیست.",
+  "tg.home_todo": "📝 لیست کار: {lists} لیست باز · {done}/{total} انجام شده"
 }
